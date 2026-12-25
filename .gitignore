@@ -1,14 +1,23 @@
-# Replit Files
-.replit
-replit.nix
-.config
-
-# Node Modules
+# Dependencies
 node_modules/
 
-# NPM Files
-package-lock.json
-
-# Misc
+# Secrets and local config
+.env
+.env.*
+!.env.example
 launcher_accounts.json
-README.md
+nmp-cache/
+
+# Runtime data
+data/
+logs/
+*.log
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Build output
+dist/
+.cache/

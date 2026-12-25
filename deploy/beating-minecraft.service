@@ -1,0 +1,19 @@
+[Unit]
+Description=Minecraft bot with dashboard (mc.baltraz.dev)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=baltraz
+WorkingDirectory=/home/baltraz/beating-minecraft
+# target server; without this line config.json applies
+EnvironmentFile=-/home/baltraz/beating-minecraft/.env
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

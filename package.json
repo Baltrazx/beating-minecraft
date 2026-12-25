@@ -1,33 +1,50 @@
 {
-  "name": "minecraft-bot",
-  "version": "1.0.0",
-  "main": "index.js",
+  "name": "beating-minecraft",
+  "version": "2.0.0",
+  "main": "src/index.js",
   "dependencies": {
-    "colorette": "^2.0.16",
-    "discord.js": "^13.5.1",
-    "mineflayer": "^3.14.1",
-    "mineflayer-armor-manager": "^1.4.2",
-    "mineflayer-auto-eat": "^2.3.3",
-    "mineflayer-collectblock": "^1.3.4",
-    "mineflayer-pathfinder": "^1.9.0",
-    "mineflayer-pvp": "^1.0.2",
-    "mineflayer-tool": "^1.1.0",
-    "prismarine-viewer": "^1.21.0"
+    "@tweenjs/tween.js": "^23.1.3",
+    "express": "^5.3.0",
+    "minecraft-data": "^3.120.0",
+    "mineflayer": "^4.39.1",
+    "mineflayer-pathfinder": "^2.4.5",
+    "prismarine-viewer": "https://github.com/PrismarineJS/prismarine-viewer/archive/8a3ce60b40f1ff7a26422a8f8904fbedbe808688.tar.gz",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.128.0",
+    "vec3": "^0.2.0"
   },
-  "devDependencies": {},
   "scripts": {
-    "test": ""
+    "build": "node build.js",
+    "start": "node src/index.js",
+    "prestart": "node build.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Killermaschine88/beating-minecraft.git"
+    "url": "git+https://github.com/Baltrazx/beating-minecraft.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/Killermaschine88/beating-minecraft/issues"
+    "url": "https://github.com/Baltrazx/beating-minecraft/issues"
   },
-  "homepage": "https://github.com/Killermaschine88/beating-minecraft#readme",
-  "description": ""
+  "homepage": "https://github.com/Baltrazx/beating-minecraft#readme",
+  "description": "Mineflayer bot that tries to beat Minecraft",
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "devDependencies": {
+    "assert": "^2.1.0",
+    "buffer": "^6.0.3",
+    "canvas": "^3.2.5",
+    "fs-extra": "^11.4.1",
+    "minecraft-assets": "^1.19.0",
+    "prismarine-chunk": "^1.41.0",
+    "process": "^0.11.10",
+    "webpack": "5.112.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }
