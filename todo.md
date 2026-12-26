@@ -40,6 +40,42 @@ New ideas are only built after "go implement". Open items below were started on 
 - [ ] Recognise a hopeless world and get a new one right away
 - Turning back in time: current rules should be enough, adjust if they are not
 
+## Web viewer (review of 2026-12-25; the approved items are done, the open ones wait for "go implement")
+Free camera:
+- [x] F toggles the free camera between the current mode (drag to turn) and in-game mouse look (pointer lock, turn endlessly; WASD along the view, Space/Shift up/down, wheel changes speed, Esc releases). No Ctrl for sprint: Ctrl+W closes the tab.
+- [x] Follow option: the free camera moves along with the bot (today it stays behind when the bot walks or respawns).
+- [x] Keep the camera position after a reconnect or a render distance change (it jumps back today).
+
+Defects (found by reading the code, not reproduced in a browser):
+- [x] Mobs and items disappear more than 56 blocks from the camera, so zooming out in free camera hides them all.
+- [ ] Rebuilding an entity (sheared sheep, changed item stack) never frees its old geometry and name tag texture.
+- [ ] Dashboard: Ctrl+1/2/3 (browser tab switching) also switches the camera.
+- [ ] Dashboard on a phone: free camera has no fly buttons (the arena page has them).
+- [x] Only loaded chunks around the bot exist, so flying far away shows emptiness: keep flying within that area or say so on screen.
+- [x] Sprint-jumping bots looked jerky (playback ran out of data, camera lagged the model in jumps).
+- [x] The bot was often shown sitting although it was not riding (viewer side; the stale value in bot code is not fixed).
+
+Ideas:
+- [x] Show the chest / crafting table / villager window the bot has open (only furnaces today).
+- [x] ~~Particles: block break, explosions, portal.~~ Not wanted (2026-12-26).
+- [x] Sun, moon, stars, clouds, rain.
+- [x] Player skins and better boats (boats, chest boats, bamboo raft).
+- [ ] Sign text, banner patterns, paintings and item frames.
+- [x] ~~Sound, off by default.~~ Not wanted (2026-12-26), particles neither.
+- [ ] Arena tile: deaths and run time per bot.
+
+## Dashboard redesign (built)
+
+- [x] Controls tab: every switch with explanation and key; no switch bar over the 3D view; slider shows 2, 12 and the chosen value.
+- [x] Remove the Map tab, the path map in run reports and the Nether panel.
+- [x] Replay of the last 20 s before a death, from the death log (needs recording on the server).
+- [x] Chart under Stats: stage reached per run.
+- [x] Cinematic camera (key 4), must not end up inside blocks.
+- [x] Viewer mode that hides the whole interface (key H).
+- [x] Pin on the current goal box: pinned, it stays visible in that mode.
+- [x] No Hands switch: hands are always shown in 1st person.
+- [x] Better "what the bot wants" box: what it is doing now and why, what the goal still needs (with counts), what comes next, the last few thoughts.
+
 ## End (only once the bot gets through the Nether without problems)
 - [ ] Bow and 2-3 stacks of arrows, arrows through villager trading (fletcher)
 - [ ] Reach the caged crystals (blocks, ladders)

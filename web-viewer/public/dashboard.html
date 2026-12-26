@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171a1f">
+  <link rel="icon" href="data:,">
+  <title>Beating Minecraft</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1><i id="logo"></i>Beating <b>Minecraft</b></h1>
+    <span id="live" class="sign off">Connecting</span>
+    <div id="where">
+      <span id="world" class="sign"></span>
+      <span id="dimension" class="sign"></span>
+      <span id="pos" class="sign num"></span>
+    </div>
+  </header>
+
+  <main id="view">
+    <div id="scene"></div>
+    <div id="activity" class="hover">
+      <div class="row">
+        <small>Current goal <span id="goal-time"></span></small>
+        <span class="pin-side"><small id="step"></small>
+          <button id="pin" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v2h-1v4l3 3v1H9v4l-1 1-1-1v-4H3v-1l3-3V3H5z"/></svg></button></span>
+      </div>
+      <strong id="goal">–</strong>
+      <div class="bar"><i id="goalbar"></i></div>
+      <div id="brief"></div>
+    </div>
+    <div id="clock" class="hover"><small>Run time</small><b id="clock-time" class="num">0:00:00</b></div>
+    <nav id="modes" class="hover">
+      <button class="btn on" type="button" data-mode="third" title="Key 1">3rd</button>
+      <button class="btn" type="button" data-mode="first" title="Key 2">1st</button>
+      <button class="btn" type="button" data-mode="free" title="Key 3">Free</button>
+      <button class="btn" type="button" data-mode="cine" title="Cinematic camera (key 4)">Cine</button>
+      <button class="btn" type="button" id="hide-ui" title="Only the game (key H)">Hide UI</button>
+    </nav>
+    <div id="cine-name" hidden></div>
+    <div id="labels"></div>
+    <p id="help" hidden></p>
+    <div id="hud" hidden>
+      <p id="status-line"></p>
+      <div id="vitals">
+        <div id="hearts" class="icons" title="Health"></div>
+        <div id="food" class="icons right" title="Hunger"></div>
+      </div>
+      <div id="xp"><i></i><b></b></div>
+      <div id="hotbar-hud" class="grid"></div>
+    </div>
+    <div id="replay" hidden role="group" aria-label="Replay">
+      <strong id="replay-title"></strong>
+      <div class="line">
+        <button class="btn" id="replay-play" type="button">Pause</button>
+        <input id="replay-scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the replay">
+        <span id="replay-time" class="num"></span>
+        <button class="btn" id="replay-speed" type="button" title="Speed">1x</button>
+        <button class="btn" id="replay-back" type="button">Back to live</button>
+      </div>
+      <small id="replay-note"></small>
+    </div>
+    <div id="offline" class="hover" hidden><div class="spinner"></div><strong></strong><span></span></div>
+    <button class="btn" id="show-ui" type="button">Show interface (H)</button>
+  </main>
+
+  <aside>
+    <nav id="tabs">
+      <button data-tab="run" class="on"><i data-icon="flag"></i>Run</button>
+      <button data-tab="history"><i data-icon="skull"></i>History</button>
+      <button data-tab="inventory"><i data-icon="bag"></i>Items</button>
+      <button data-tab="mind"><i data-icon="bubble"></i>Mind</button>
+      <button data-tab="stats"><i data-icon="bars"></i>Stats</button>
+      <button data-tab="controls"><i class="glyph">⚙</i>Controls</button>
+    </nav>
+
+    <div class="tab on" id="tab-run">
+      <section class="panel" id="timer">
+        <small>Current run</small>
+        <b id="timer-time" class="num">0:00:00</b>
+        <div class="row"><span id="run-stage">–</span><span id="timer-delta" class="num"></span></div>
+        <div class="row dim"><span>Best run</span><span id="best-time">–</span></div>
+      </section>
+      <section class="panel row" id="lives">
+        <div>
+          <small>Early deaths in this world</small>
+          <span class="dim">Within 2 min of spawning. The third one brings a new world.</span>
+        </div>
+        <div id="pips"></div>
+      </section>
+      <div id="containers-wrap" hidden><h2>Furnaces</h2><div id="containers"></div></div>
+      <h2>Road to the Ender Dragon</h2>
+      <p class="dim note">Time of each split, and the difference to the best recorded run.</p>
+      <p id="goal-legend" class="note" hidden><i></i> Light green: reached earlier in this world, not held right now</p>
+      <ol id="goals" class="splits"></ol>
+      <h2>Timeline</h2>
+      <div id="timeline" class="panel timeline"></div>
+    </div>
+
+    <div class="tab" id="tab-history">
+      <h2>Past runs</h2>
+      <p class="dim note">Runs that got further than the food stage. Pick one for the full report.</p>
+      <div id="runs"></div>
+      <h2>Death log</h2>
+      <div id="deaths"></div>
+    </div>
+
+    <div class="tab" id="tab-inventory">
+      <h2>Armor and off-hand</h2>
+      <div id="armor" class="grid"></div>
+      <h2>Inventory</h2>
+      <div id="main" class="grid"></div>
+      <div id="hotbar" class="grid"></div>
+      <h2>Durability</h2>
+      <div id="tools"></div>
+    </div>
+
+    <div class="tab" id="tab-mind">
+      <h2>What the bot is thinking</h2>
+      <ul id="thoughts" class="panel console"></ul>
+      <h2>What happened</h2>
+      <ul id="events" class="panel console"></ul>
+    </div>
+
+    <div class="tab" id="tab-stats">
+      <h2>Stage reached per run</h2>
+      <div id="chart" class="panel"></div>
+      <h2>All runs together</h2>
+      <div id="stats" class="cards"></div>
+      <h2>What kills the bot</h2>
+      <div id="causes"></div>
+      <h2>Weak spots</h2>
+      <p class="dim note">What the bot was stuck on longest.</p>
+      <div id="weak"></div>
+      <div id="tops"></div>
+    </div>
+
+    <div class="tab" id="tab-controls"></div>
+  </aside>
+
+  <div id="report" hidden role="dialog" aria-modal="true" aria-label="Run report">
+    <div class="sheet">
+      <div class="sheet-head">
+        <strong id="report-title">Run</strong>
+        <button class="btn" id="report-close" type="button">Close</button>
+      </div>
+      <div id="report-body"></div>
+    </div>
+  </div>
+  <script src="dashboard.js"></script>
+</body>
+</html>

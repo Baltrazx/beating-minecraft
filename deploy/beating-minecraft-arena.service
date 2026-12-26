@@ -1,0 +1,18 @@
+[Unit]
+Description=Watch-only viewer for the test server bots (testmc.baltraz.dev)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=baltraz
+WorkingDirectory=/home/baltraz/beating-minecraft
+ExecStart=/usr/bin/node web-viewer/server.js arena
+Restart=always
+RestartSec=10
+MemoryMax=2G
+CPUWeight=50
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

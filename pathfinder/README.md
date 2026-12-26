@@ -1,0 +1,123 @@
+# Pathfinder
+
+Our own replacement for mineflayer-pathfinder. It offers the same `bot.pathfinder` calls and
+events the skills use. It is the default; `PATHFINDER=old` goes back to the library.
+
+## Parts
+
+| File | What it does |
+| --- | --- |
+| `knowledge.js`, `blocks.js` | Every block of the game by kind, and per block state its geometry from the collision boxes |
+| `grid.js` | A copy of the loaded world in shared memory |
+| `worker.js`, `search.js` | A* in a worker thread, so planning costs no physics ticks |
+| `goals.js`, `movements.js` | The goals and settings the skills use |
+| `executor.js`, `walk.js` | Carries a path out tick by tick |
+| `swim.js` | Sprint-swimming, which mineflayer's physics does not have |
+| `jump.js` | Plays a jump through with the game's physics before it is taken |
+| `scaffolding.js` | Teaches mineflayer's physics scaffolding: walked into, climbed, sunk through, stood on |
+| `index.js` | The plugin |
+
+## Bridges
+
+A bridge is planned as straight as the ends allow: a change of direction between two bridge steps
+costs extra (`TURN` in `search.js`), so a goal off to one side gets an L, not a staircase. A search
+that carries on from a partial path is told which way the bridge under way runs.
+
+`speedbridge.js` is the players' shift (ninja) bridge: backwards and to one side with the camera
+turned 45 degrees, sneaking only at the end of each block. Sneak is let go only for a tick after
+which the bot, with every key released, still rests on confirmed blocks. About twice as fast as the
+sneaking bridge (39 blocks in 18 s against 36 s, walk included). It stands at the very edge, so by
+default it is used only where a fall costs nothing (solid ground or water within three blocks).
+`movements.speedBridge = 'always'` (or `PATHFINDER_SPEEDBRIDGE=always`) uses it over drops and lava
+too: no falls under lag, late ticks or lost placements, but a push of 0.15 to 0.25 blocks from
+outside can take it off where the sneaking bridge holds. `false` turns it off.
+
+## Swimming
+
+`swim.js` adds the game's swimming: sprinting with the head under water lays the body flat (it fits
+a gap one block high), moves about twice as fast and steers up and down by the look. The test server
+takes it without corrections and reports the swimming pose itself. `executor.sprintSwim` cruises
+with the eyes just clear of the surface, so no air is used in open water; it sets the look from the
+vertical speed wanted, because aiming straight at the goal makes the bot porpoise. Before the air
+runs short on the way to the next open surface it comes up. `PATHFINDER_SWIM=off` turns it off; it
+also needs food above 6.
+
+A bank whose top is more than a block above the water surface cannot be climbed from the water, as
+in the game: the bot puts a block in the water to stand on (`raft`) if it carries one, or digs a
+step. Before digging afloat it gets out of the swimming pose and the head out of the water, which
+makes the digging five times faster.
+
+## Safety rules
+
+Every rule comes from a death or a stuck bot.
+
+| Rule | Where |
+| --- | --- |
+| No diagonal past a corner, the server pulls the bot back | `search.js`, diagonals |
+| Never dig next to lava, or let water flow in | `costToBreak` |
+| Nothing dug under gravel or sand, or holding a stalactite | `costToBreak` |
+| Never dig containers, beds, spawners, portals; never undo a block just placed | `knowledge.js` (`noBreak`), `costToBreak` |
+| Ores are not dug with a tool that loses the drop, unless there is no other way | `costToBreak` |
+| Cactus, berries, fire, campfire, magma, powder snow, dripstone, lava are kept away from | block flags, `penalty`, `scorches` |
+| Drops of three at most, two at low health (set by the skills) | `maxDropDown` |
+| Planned water drops only when fit, onto a whole block, far from hostiles | `bucketDrop`, `skills/drops.js` |
+| Penalties for edges, lava, diving and danger spots | `penalty`, `zoneCost` |
+| Sneak while bridging; no sprint beside lava or a Nether edge | `executor.steer` |
+| A sprint jump is taken only if its simulation stays on the path, on harmless ground, and gets further than running | `jump.js`, `worthIt` |
+| A step is jumped with or without the sprint boost, or a tick later, so that the bot does not fly into its face | `jump.js`, `takeoff` |
+| Stop before a deep edge nobody meant to cross | `guardEdge` |
+| Hold against the current while digging, stay up if the block is not below | `executor.tick`, `dig` |
+| Caught in lava or fire with no path: make for the nearest safe footing | `index.js`, `escape` |
+| Slow down and do not sprint onto a step with a second drop behind it, or one that changes height beside something that hurts | `search.js`, `careful`, `executor.steer` |
+| Fire, lava or a bush that appears on the way, or under a straight line in hand: stop and plan again | `index.js`, `changed`, `checkLine` |
+| Lava that has only just arrived is still spreading: four blocks are kept from it for 8 s | `index.js`, `spreading` |
+| A gap jump in the air is finished, also when the goal is taken away | `index.js`, `halt`, `land` |
+| No search from mid-air (a correction, a shove): wait for ground, two seconds at most | `index.js`, `midAir` |
+| Jumps round a corner only over gaps where a miss costs nothing | `search.js`, `cornerJump` |
+| Stuck means no next step reached; after four tries the goal fails with a reason | `watch`, `replan` |
+| No path is never reported as arrival | `index.js`, `fail` |
+
+The cost of a way does not know food, mobs or light; those stay with the skills.
+
+## Tests
+
+    node pathfinder/test-blocks.js    # every block and state is classified
+    node pathfinder/test-search.js    # the search on small worlds
+    node pathfinder/test-scaffolding.js  # the scaffolding physics
+    node pathfinder/bench/run.js      # both pathfinders over the courses on the test server
+
+    node pathfinder/bench/wild.js     # walks over the generated world, --dimension nether, --seed
+
+The swim courses: `swim-long` (speed in open water), `swim-cruise` (stays in the swimming pose and
+level over a long straight swim), `swim-deep` (dive to the bottom), `swim-gap` (through a gap one
+block high), `swim-ledge` (out onto a bank two blocks above the water), `swim-breath` (further under
+a lid than one breath), `water-crossing` (ford, deep pool, out over a bank one block above it).
+
+A course fails if a block is put down and dug up again. The courses that bridge also count the turns in what was built and, on straight ones, any tick spent
+looking back once past the bridge.
+
+The bench takes `--only flat,gaps`, `--finder new|old`, `--trace` and `--out file.json`. It needs
+the test server and sets its difficulty to peaceful while it runs.
+
+## Known limits
+
+- Swimming has no handling of currents that carry towards lava or a drop, and has not been tried on
+  a laggy server. The planner does not rule out a covered route longer than one breath.
+- `bot.pathfinder.route()` (what the viewer draws) is within half a block sideways of where the bot
+  walks; jumps and dives are drawn as straight lines.
+- The sneaking bridge places up to two blocks ahead, against faces the bot cannot see. A plain
+  server takes it; one that checks line of sight would not.
+- With the plan cut into pieces by the time budget, a bridge with a bend may get an extra corner or two.
+- No jump of three blocks' gap without a block behind to run from: the physics finds no way to make it.
+- Corner jumps go level or one down, not up, and not over anything that would hurt.
+- A dug or climbed block the server takes back is only noticed where the skill checks for it
+  (`skills/scaffold.js` does).
+
+- Sprint jumps are decided for one jump ahead; on short uneven steps a landing can still end right
+  before the next step face, where momentum is lost. The bench counts these as `stalls`.
+- Scaffolding is used when the bot carries it (towers, reaching six out from a column, long drops
+  into a column with sneak held); it is not taken down again afterwards.
+- Fences and walls are stepped onto from half a block up, but not jumped across in one move.
+- Searches that dig through rock are much slower (about 13 places per millisecond) than walking ones.
+- Slower than the library by about half a second on three courses (hazards, lava paths, Nether
+  ledge): it keeps further from lava and does not sprint beside a drop in the Nether.

@@ -21,3 +21,6 @@ logs/
 # Build output
 dist/
 .cache/
+
+# Bench output
+pathfinder/bench/results.json

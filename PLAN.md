@@ -8,11 +8,16 @@ A fixed planner makes the decisions. Watch it at https://mc.baltraz.dev (view on
 
 | Folder | Purpose |
 |---|---|
-| `src/bot.js` | Connection, automatic reconnect, death |
-| `src/brain/` | Planner, memory (`data/state.json`), thought log |
-| `src/skills/` | Abilities: moving, mining, crafting, smelting, eating, fighting, building |
-| `src/goals/` | The stages in order |
-| `src/web/` | Dashboard: world, cameras, inventory, thoughts, progress |
+| `bot/` | The bot itself; `index.js` starts it, `config.js` |
+| `bot/bot.js` | Connection, automatic reconnect, death |
+| `bot/brain/` | Planner, memory (`data/state.json`), thought log |
+| `bot/skills/` | Abilities: moving, mining, crafting, smelting, eating, fighting, building |
+| `bot/goals/` | The stages in order |
+| `bot/scripts/` | Development helpers (`goal.js` runs a single stage) |
+| `web-viewer/` | Viewer server, public dashboard and test arena page (see `web-viewer/README.md`) |
+| `pathfinder/` | Own pathfinder, the default; `PATHFINDER=old` uses the library (see `pathfinder/README.md`) |
+| `deploy/` | systemd units and nginx sites |
+| `data/`, `dist/` | Bot memory and build output (not committed) |
 
 **Principle:** Every stage has a check ("already done?", from inventory or memory) and an action.
 The planner always takes the first open stage, so after a death or restart it resumes at the
@@ -43,10 +48,13 @@ Current focus: everything up to the end of the Nether. Open ideas are in `todo.m
 Stages are tested one by one on a separate test server, where the starting situation is set up
 with commands. The real run uses no commands.
 
+- One stage with a second bot: `MC_PORT=25570 node bot/scripts/goal.js nether`
+- Test server console: `node web-viewer/arena/console.js "time set day"`
+
 ## Web viewer
 
-`prismarine-viewer` is pinned to GitHub (main), because the npm release does not support 26.1.
-`npm run build` generates the textures and browser code.
+Each bot reports its own state to a separate viewer server; see `web-viewer/README.md`.
+`npm run build` builds the pages, `npm run dashboard` and `npm run arena` serve them.
 
 ## Server
 

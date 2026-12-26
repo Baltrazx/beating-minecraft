@@ -1,0 +1,117 @@
+// The shader for block geometry: array texture, baked shading, sky and block light, fog.
+//
+// Four passes, one draw call per column each: solid (no discard, so the graphics card can skip
+// hidden pixels early), cutout (leaves, plants), blend (water, glass) and skin (block entities).
+// With `cut` the pixels between the camera and the bot are left out, so it can be seen in caves.
+const THREE = require('three')
+
+const vertex = `
+precision highp float;
+precision highp int;
+uniform mat4 modelMatrix;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform float daylight;
+uniform float ambient;
+uniform float time;
+in vec4 position;
+in vec2 uv;
+in vec4 color;
+in vec4 light;
+out vec3 vUv;
+out vec3 vColor;
+out float vDistance;
+#ifdef CUT
+out vec3 vWorld;
+#endif
+void main () {
+  vec4 view = modelViewMatrix * vec4(position.xyz, 1.0);
+  gl_Position = projectionMatrix * view;
+  float level = max(light.x / 255.0 * daylight, light.y / 255.0);
+  vColor = color.rgb * mix(ambient, 1.0, level / (4.0 - 3.0 * level));
+  float frame = light.z > 0.0 ? mod(floor(time * 8.0), light.z) : 0.0;
+  vUv = vec3(uv / 256.0, position.w + frame);
+  vDistance = length(view.xyz);
+#ifdef CUT
+  vWorld = (modelMatrix * vec4(position.xyz, 1.0)).xyz;
+#endif
+}`
+
+const fragment = `
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2DArray atlas;
+uniform vec3 fogColor;
+uniform float fogNear;
+uniform float fogFar;
+in vec3 vUv;
+in vec3 vColor;
+in float vDistance;
+out vec4 result;
+#ifdef CUT
+uniform vec3 cutFrom;
+uniform vec3 cutTo;
+in vec3 vWorld;
+// leave a round window in whatever stands between the camera and the bot
+void window_ () {
+  vec3 line = cutTo - cutFrom;
+  float t = dot(vWorld - cutFrom, line) / dot(line, line);
+  float reach = 1.0 - 0.8 / max(1.0, length(line));
+  if (t >= reach) return;
+  // the floor the bot stands on stays
+  if (vWorld.y < cutTo.y - 1.5) return;
+  float radius = 0.75 + 0.65 * clamp(t, 0.0, 1.0);
+  if (distance(vWorld, cutFrom + line * clamp(t, 0.0, 1.0)) < radius) discard;
+}
+#endif
+void main () {
+#ifdef CUT
+  window_();
+#endif
+  vec4 texel = texture(atlas, vUv);
+#if defined(CUTOUT)
+  if (texel.a < 0.4) discard;
+  texel.a = 1.0;
+#elif defined(BLEND)
+  if (texel.a < 0.02) discard;
+#else
+  texel.a = 1.0;
+#endif
+  result = vec4(mix(texel.rgb * vColor, fogColor, smoothstep(fogNear, fogFar, vDistance)), texel.a);
+}`
+
+const PASSES = ['solid', 'cutout', 'blend', 'skin']
+
+// { atlas, skins }: textures; returns { plain: { solid, ... }, cut: { solid, ... } }
+function blockMaterials ({ atlas, skins }, uniforms) {
+  const make = (pass, cut) => {
+    const defines = {}
+    if (pass === 'cutout' || pass === 'skin') defines.CUTOUT = 1
+    if (pass === 'blend') defines.BLEND = 1
+    if (cut) defines.CUT = 1
+    return new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      defines,
+      uniforms: { atlas: { value: pass === 'skin' ? skins : atlas }, ...uniforms },
+      transparent: pass === 'blend',
+      side: pass === 'blend' || pass === 'skin' ? THREE.DoubleSide : THREE.FrontSide
+    })
+  }
+  return Object.fromEntries(['plain', 'cut'].map((name) => [name, Object.fromEntries(PASSES.map((pass) => [pass, make(pass, name === 'cut')]))]))
+}
+
+function blockGeometry (surface) {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(surface.pos, 4))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(surface.uv, 2))
+  geometry.setAttribute('color', new THREE.BufferAttribute(surface.color, 4, true))
+  geometry.setAttribute('light', new THREE.BufferAttribute(surface.light, 4))
+  geometry.setIndex(new THREE.BufferAttribute(surface.index, 1))
+  // only used to order transparent meshes: not worth computing from every vertex
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(512, 512, 512), 1e5)
+  return geometry
+}
+
+module.exports = { PASSES, blockMaterials, blockGeometry }
