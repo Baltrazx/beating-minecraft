@@ -5,6 +5,7 @@
 const THREE = require('three')
 const { cubeGeometry, modelMaterial } = require('./models')
 const { PASSES, blockMaterials, blockGeometry } = require('./materials')
+const { onChange } = require('./changes')
 
 // ---- geometry ----
 function collector () {
@@ -68,6 +69,19 @@ const CORNERS = [
 const SHADE = [0.55, 1, 0.82, 0.82, 0.65, 0.65] // down, up, north, south, west, east
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }
 const point = new THREE.Vector3()
+
+// single faces, as the game drew them: cell, the corners, their places on the texture
+function facesOf (list, uvOf) {
+  const out = collector()
+  for (const [cell, ...n] of list) {
+    const corners = [0, 3, 6, 9].map((i) => [n[i] - 8, n[i + 1] - 8, n[i + 2] - 8])
+    const [a, b, c] = corners.map((p) => new THREE.Vector3(...p))
+    const { x, y, z } = b.sub(a).cross(c.sub(a))
+    const shade = Math.abs(y) >= Math.max(Math.abs(x), Math.abs(z)) ? SHADE[y > 0 ? 1 : 0] : Math.abs(z) >= Math.abs(x) ? SHADE[2] : SHADE[4]
+    out.quad(corners, [12, 14, 16, 18].map((i) => uvOf(cell, n[i], n[i + 1])), shade)
+  }
+  return out.geometry()
+}
 
 // boxes of a block model, as the item models of blocks have them
 function elements (list, uvOf) {
@@ -162,19 +176,42 @@ function cellMesh (assets, index, cell) {
   return new THREE.Mesh(geometry, material)
 }
 
-function elementMesh (assets, index, list) {
+function elementMesh (assets, index, list, make = elements) {
   const { material, width, height, columns } = sheetOf(assets)
   // a hair inside the cell, so that no neighbour shows at the edges
   const inside = (c) => c * (1 - 0.02 / 16) + 0.01
-  const geometry = cached(index, () => elements(list, (cell, u, v) => [((cell % columns) * 16 + inside(u)) / width, (Math.floor(cell / columns) * 16 + inside(v)) / height]))
+  const geometry = cached(index, () => make(list, (cell, u, v) => [((cell % columns) * 16 + inside(u)) / width, (Math.floor(cell / columns) * 16 + inside(v)) / height]))
   return new THREE.Mesh(geometry, material)
+}
+
+// the picture for what has none, flat as an item
+const checker = () => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 16, height: 16 })
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  g.fillRect(0, 0, 16, 16)
+  g.fillStyle = '#f800f8'
+  g.fillRect(8, 0, 8, 8)
+  g.fillRect(0, 8, 8, 8)
+  return canvas
+}
+let checkerMaterial = null
+function checkerMesh () {
+  if (!checkerMaterial) {
+    const texture = new THREE.CanvasTexture(checker())
+    texture.magFilter = texture.minFilter = THREE.NearestFilter
+    texture.generateMipmaps = false
+    texture.colorSpace = THREE.SRGBColorSpace
+    texture.flipY = false
+    checkerMaterial = new THREE.MeshBasicMaterial({ map: texture, vertexColors: true, side: THREE.DoubleSide })
+  }
+  return new THREE.Mesh(cached('checker', () => extrude(new Uint8Array(1024).fill(255), (x, y) => [x / 16, y / 16])), checkerMaterial)
 }
 
 // the flat inventory picture, for what has no model of its own
 let iconMaterial = null
 function iconMesh (assets, name) {
   const entry = assets.icons.items[name]
-  if (!entry || !assets.sheet) return null
+  if (!entry) return checkerMesh()
   const { size, columns, rows } = assets.icons
   const x0 = (entry[0] % columns) * size
   const y0 = Math.floor(entry[0] / columns) * size
@@ -197,6 +234,17 @@ function iconMesh (assets, name) {
   return new THREE.Mesh(geometry, iconMaterial)
 }
 
+// other pictures: everything made of the old ones is made again
+onChange(() => {
+  for (const geometry of geometries.values()) geometry.dispose()
+  geometries.clear()
+  for (const material of [sheet?.material, iconMaterial]) {
+    material?.map.dispose()
+    material?.dispose()
+  }
+  sheet = iconMaterial = shared = null
+})
+
 let shared = null
 const lit = () => ({ daylight: { value: 1 }, ambient: { value: 0.1 }, time: { value: 0 }, fogColor: { value: new THREE.Vector3() }, fogNear: { value: 1000 }, fogFar: { value: 1001 }, cutFrom: { value: new THREE.Vector3() }, cutTo: { value: new THREE.Vector3() } })
 
@@ -205,8 +253,8 @@ const lit = () => ({ daylight: { value: 1 }, ambient: { value: 0.1 }, time: { va
 async function blockMesh (assets, state, owner) {
   const surfaces = await assets.workers.block(state)
   let look
-  if (owner) look = owner.blockMaterialsSet ||= blockMaterials(assets, owner.uniforms).plain
-  else look = shared ||= blockMaterials(assets, lit()).plain
+  if (owner) look = owner.blockMaterialsSet ||= blockMaterials(assets.look, owner.uniforms).plain
+  else look = shared ||= blockMaterials(assets.look, lit()).plain
   const group = new THREE.Group()
   for (const pass of PASSES) {
     if (surfaces?.[pass]) group.add(new THREE.Mesh(blockGeometry(surfaces[pass]), look[pass]))
@@ -216,13 +264,16 @@ async function blockMesh (assets, state, owner) {
   return group
 }
 
-const blockState = async (assets, name) => (await (assets.states ||= fetch('assets/states.json').then((r) => r.json())))[name]
+// for what the pictures do not cover: the workers draw the checker
+const UNKNOWN = 65535
+const blockState = async (assets, name) => assets.states[name]
 
 // one model of an item as an object in item pixels
 async function shapeOf (assets, name, index, owner) {
   const model = assets.models.models[index]
   if (model.c !== undefined) return cellMesh(assets, index, model.c)
   if (model.e) return elementMesh(assets, index, model.e)
+  if (model.q) return elementMesh(assets, index, model.q, facesOf)
   const special = SPECIAL[model.s]
   if (special) return new THREE.Mesh(cached(model.s, () => entityBoxes(special.boxes, ...special.size, specialSpace)), modelMaterial(special.texture))
   // chests, beds, heads and the like look as the block does
@@ -433,9 +484,9 @@ function wear (model, armor, baby) {
   PARTS.forEach(({ layer, cubes }, i) => {
     const item = armor[i]
     if (!isArmor(item)) return
-    const material = item.split('_')[0]
+    const material = item.replace(/_[a-z]+$/, '')
     const kind = { golden: 'gold', turtle: 'turtle_scute' }[material] || material
-    const look = modelMaterial(`assets/equipment/${layer}/${kind}.png`, kind === 'leather' ? 0xa06540 : 0xffffff)
+    const look = modelMaterial(`assets/equipment/${layer}/${kind.replace(':', '/')}.png`, kind === 'leather' ? 0xa06540 : 0xffffff)
     for (const [name, cube, mirror] of cubes) {
       const bone = model.bones[name]
       if (!bone) continue
@@ -457,4 +508,4 @@ function wear (model, armor, baby) {
   return meshes
 }
 
-module.exports = { buildItem, grip, crown, wear, spread, isArmor, useKind, useHand, variantOf, entityBoxes, blockMesh, blockState }
+module.exports = { buildItem, grip, crown, wear, spread, isArmor, useKind, useHand, variantOf, entityBoxes, blockMesh, blockState, checker, UNKNOWN }

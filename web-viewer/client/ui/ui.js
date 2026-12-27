@@ -1,4 +1,6 @@
 // Small helpers shared by the pages, including the item pictures.
+const { onChange } = require('../changes')
+
 const $ = (id) => document.getElementById(id)
 
 const el = (tag, props = {}, ...children) => {
@@ -32,25 +34,44 @@ const when = (time) => new Date(time).toLocaleString('en-GB', { day: '2-digit', 
 const DIMENSIONS = { overworld: 'Overworld', the_nether: 'Nether', nether: 'Nether', the_end: 'The End', end: 'The End', o: 'Overworld', n: 'Nether', e: 'The End' }
 
 // ---- item pictures: all on one sheet (build/icons.js), so nothing is loaded per slot ----
-const icons = fetch('assets/icons.json').then((r) => r.json())
 let sheet = null
-icons.then((value) => { sheet = value })
+const waiting = new Set() // slots filled before there was a sheet
+async function loadSheet (stamp) {
+  const response = await fetch(`assets/icons.json?v=${stamp}`)
+  if (!response.ok) return
+  const next = await response.json()
+  // the picture first, or all slots are empty for a moment
+  const picture = Object.assign(new Image(), { src: `assets/icons.png?v=${stamp}` })
+  await picture.decode().catch(() => {})
+  sheet = { ...next, url: `url("${picture.src}")`, picture }
+  for (const node of new Set([...waiting, ...document.querySelectorAll('.filled')])) fill(node, node.shown)
+  waiting.clear()
+}
+loadSheet('')
+onChange((stamp) => loadSheet(stamp).catch((err) => console.warn(err)))
+
+const CHECKER = 'conic-gradient(#f800f8 25%, #000 0 50%, #f800f8 0 75%, #000 0)'
 
 // fill a node with the picture and count of an item (or empty it)
 function fill (node, item) {
-  if (!sheet) {
-    icons.then(() => node.item === item?.name + item?.count && fill(node, item))
-    return
-  }
+  node.shown = item
+  node.classList.toggle('filled', !!item)
+  if (!sheet) return waiting.add(node)
   const children = []
   const entry = item && sheet.items[item.name]
-  if (entry) {
+  if (item) {
     const { columns, rows } = sheet
     const picture = el('i', { className: 'icon' })
-    picture.style.backgroundPosition = `${(entry[0] % columns) / (columns - 1) * 100}% ${Math.floor(entry[0] / columns) / (rows - 1) * 100}%`
-    picture.style.backgroundSize = `${columns * 100}% ${rows * 100}%`
+    // one without a picture gets the game's checker
+    Object.assign(picture.style, entry
+      ? {
+          backgroundImage: sheet.url,
+          backgroundPosition: `${(entry[0] % columns) / (columns - 1) * 100}% ${Math.floor(entry[0] / columns) / (rows - 1) * 100}%`,
+          backgroundSize: `${columns * 100}% ${rows * 100}%`
+        }
+      : { backgroundImage: CHECKER })
     children.push(picture)
-  } else if (item) children.push(el('span', { textContent: item.name.replaceAll('_', ' ') }))
+  }
   if (item?.count > 1) children.push(el('b', { textContent: item.count }))
   // what is left of a tool or piece of armour
   if (item?.left !== undefined) children.push(el('u', { className: 'wear', style: `--left:${item.left};--hue:${Math.round(item.left * 120)}` }))
@@ -68,7 +89,6 @@ function slots (grid, items, held) {
     const look = `${key},${item?.left}`
     if (node.look === look) return
     node.look = look
-    node.item = key
     node.title = item ? `${item.label} x${item.count}${item.left !== undefined ? `, ${Math.round(item.left * 100)} % left` : ''}` : ''
     fill(node, item)
   })

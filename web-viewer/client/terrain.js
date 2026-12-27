@@ -12,9 +12,10 @@ const frustum = new THREE.Frustum()
 const matrix = new THREE.Matrix4()
 
 class Terrain {
-  constructor (scene, materials) {
+  // materialsOf(stamp): those for the pictures a column was built for
+  constructor (scene, materialsOf) {
     this.scene = scene
-    this.materials = materials
+    this.materialsOf = materialsOf
     this.columns = new Map() // "x,z" -> column
     this.cut = false
     this.version = 0
@@ -25,13 +26,14 @@ class Terrain {
   set (data) {
     const key = `${data.x},${data.z}`
     this.remove(key)
-    const column = { x: data.x, z: data.z, minY: data.minY, count: data.count, mask: data.mask, body: data.body, visibility: data.visibility, light: data.light, meshes: [], visible: new Uint8Array(data.count), entered: new Uint8Array(data.count) }
+    const materials = this.materialsOf(data.stamp)
+    const column = { stamp: data.stamp, materials, x: data.x, z: data.z, minY: data.minY, count: data.count, mask: data.mask, body: data.body, visibility: data.visibility, light: data.light, meshes: [], visible: new Uint8Array(data.count), entered: new Uint8Array(data.count) }
     for (const pass of PASSES) {
       const surface = data[pass]
       if (!surface) continue
       const { ranges } = surface
       const geometry = blockGeometry(surface)
-      const mesh = new THREE.Mesh(geometry, (this.cut ? this.materials.cut : this.materials.plain)[pass])
+      const mesh = new THREE.Mesh(geometry, (this.cut ? materials.cut : materials.plain)[pass])
       mesh.position.set(data.x * 16, data.minY, data.z * 16)
       mesh.scale.setScalar(1 / 64)
       mesh.matrixAutoUpdate = false
@@ -62,6 +64,12 @@ class Terrain {
     this.version++
   }
 
+  // is there a column of these pictures?
+  shows (stamp) {
+    for (const column of this.columns.values()) if (column.stamp === stamp) return true
+    return false
+  }
+
   clear () {
     for (const key of [...this.columns.keys()]) this.remove(key)
   }
@@ -70,8 +78,8 @@ class Terrain {
   setCut (cut) {
     if (cut === this.cut) return
     this.cut = cut
-    const set = cut ? this.materials.cut : this.materials.plain
     for (const column of this.columns.values()) {
+      const set = cut ? column.materials.cut : column.materials.plain
       for (const mesh of column.meshes) mesh.material = set[mesh.userData.pass]
     }
   }

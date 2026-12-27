@@ -1,0 +1,78 @@
+{
+ "format": 1,
+ "mod": "refinedstorage",
+ "version": "3.5.0",
+ "jar": "19bed7ce929b3ef8",
+ "windows": {
+  "refinedstorage:grid": {
+   "title": "Grid",
+   "slots": {},
+   "values": {
+    "0": {
+     "kind": "setting",
+     "name": "Redstone mode"
+    }
+   },
+   "rows": {},
+   "stored": {
+    "x": 8,
+    "y": 20,
+    "columns": 9,
+    "rows": 3
+   },
+   "buttons": [
+    {
+     "name": "Redstone mode",
+     "does": "Sets how redstone controls it"
+    },
+    {
+     "name": "View type",
+     "does": "Filters which entries are shown"
+    },
+    {
+     "name": "Resource type",
+     "does": "Filters by kind of resource"
+    },
+    {
+     "name": "Sorting direction",
+     "does": "Switches ascending/descending"
+    },
+    {
+     "name": "Sorting type",
+     "does": "Changes what the list sorts by"
+    },
+    {
+     "name": "Search auto-select",
+     "does": "Toggles auto-focus of search"
+    },
+    {
+     "name": "Search sync",
+     "does": "Syncs search with other mods"
+    }
+   ]
+  },
+  "refinedstorage:controller": {
+   "title": "Controller",
+   "slots": {},
+   "values": {
+    "0": {
+     "kind": "setting",
+     "name": "Redstone mode"
+    }
+   },
+   "rows": {
+    "energyInfo.stored": "Stored energy",
+    "energyInfo.capacity": "Energy capacity"
+   },
+   "buttons": [
+    {
+     "name": "Redstone mode",
+     "does": "Changes response to redstone"
+    }
+   ]
+  }
+ },
+ "rejected": {},
+ "model": "claude-sonnet-5-6",
+ "date": "2026-12-27"
+}

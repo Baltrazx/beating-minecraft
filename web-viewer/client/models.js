@@ -81,8 +81,11 @@ function modelMaterial (url, color = 0xffffff, translucent = false) {
   if (!materials.has(key)) {
     if (!textures.has(url)) {
       const texture = new THREE.TextureLoader().load(url, undefined, undefined, () => {
-        // a skin the server could not fetch
-        if (url.startsWith('assets/../skins/')) new THREE.ImageLoader().load('assets/game/entity/player/wide/steve.png', (image) => {
+        // a skin the server could not fetch, or the armour of a mod
+        if (!url.startsWith('assets/../skins/')) {
+          texture.image = require('./items').checker()
+          texture.needsUpdate = true
+        } else new THREE.ImageLoader().load('assets/game/entity/player/wide/steve.png', (image) => {
           texture.image = image
           texture.needsUpdate = true
         })

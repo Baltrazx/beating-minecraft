@@ -1,6 +1,8 @@
 // The picture of one bot: its surroundings, everything moving in them and the camera.
 const THREE = require('three')
 const { blockMaterials } = require('./materials')
+const { useAssets } = require('./assets')
+const { onChange } = require('./changes')
 const { Terrain } = require('./terrain')
 const { Actor } = require('./entities')
 const { useHand } = require('./items')
@@ -72,8 +74,9 @@ class View {
     this.haze = new THREE.Fog(0x000000, 50, 90)
     this.scene.fog = this.haze
     this.uniforms = { daylight: { value: 1 }, ambient: { value: 0.06 }, time: { value: 0 }, fogColor: { value: new THREE.Vector3() }, fogNear: { value: 50 }, fogFar: { value: 90 }, cutFrom: { value: new THREE.Vector3() }, cutTo: { value: new THREE.Vector3() } }
-    this.materials = blockMaterials(assets, this.uniforms)
-    this.terrain = new Terrain(this.scene, this.materials)
+    this.materials = new Map() // stamp of the pictures -> materials, see assets.js
+    this.terrain = new Terrain(this.scene, (stamp) => this.materialsOf(stamp))
+    this.quiet = onChange(() => this.refresh())
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 1000)
     this.camera.rotation.order = 'YXZ'
     this.look = { yaw: 0, pitch: 0 }
@@ -115,6 +118,33 @@ class View {
     element.addEventListener('wheel', this.wheel, { passive: false })
   }
 
+  materialsOf (stamp) {
+    if (!this.materials.has(stamp)) {
+      const look = this.assets.looks.get(stamp)
+      look.users.add(this)
+      this.materials.set(stamp, blockMaterials(look, this.uniforms))
+    }
+    return this.materials.get(stamp)
+  }
+
+  // the materials of pictures no column shows any more
+  tidy (all) {
+    for (const [stamp, sets] of this.materials) {
+      if (!all && (stamp === this.assets.look.stamp || this.terrain.shows(stamp))) continue
+      for (const set of Object.values(sets)) Object.values(set).forEach((material) => material.dispose())
+      this.materials.delete(stamp)
+      this.assets.release(this.assets.looks.get(stamp), this)
+    }
+  }
+
+  // The server has other pictures. The ground follows column by column as it is built again, here
+  // only what holds blocks and items.
+  refresh () {
+    for (const actor of [this.self, ...this.actors.values()]) actor.refresh()
+    this.hands.refresh()
+    if (this.state) this.setState(this.state)
+  }
+
   setMode (mode) {
     const entering = mode === 'free' && this.mode !== 'free'
     this.mode = mode
@@ -153,9 +183,9 @@ class View {
   }
 
   // without a server: the caller feeds this.world and message() itself
-  open () {
+  open (moves) {
     this.connected = this.offline = true
-    this.world = this.assets.workers.open(this.bot, (data) => this.geometry(data), { distance: settings.distance, cull: settings.cull, greedy: settings.greedy }, true)
+    this.world = this.assets.workers.open(this.bot, (data) => this.geometry(data), { distance: settings.distance, cull: settings.cull, greedy: settings.greedy }, true, moves)
   }
 
   disconnect () {
@@ -199,6 +229,7 @@ class View {
   message (m) {
     if (m.t === 'world') {
       this.dimension = m.dimension
+      if (m.assets !== undefined) useAssets(m.assets)
       if (m.generation !== this.generation) {
         this.forget()
         this.known = false
@@ -295,10 +326,13 @@ class View {
     let budget = 150000 // vertices
     for (const [key, data] of this.incoming) {
       if (budget <= 0) return
+      // built for pictures that are still loading: what is there stays until then
+      if (!this.assets.looks.has(data.stamp)) continue
       this.incoming.delete(key)
       this.terrain.set(data)
       for (const pass of ['solid', 'cutout', 'blend', 'skin']) budget -= data[pass] ? data[pass].pos.length / 4 : 0
     }
+    if (this.materials.size > 1) this.tidy()
   }
 
   // how far the camera can back away before it would end up inside a block
@@ -598,7 +632,8 @@ class View {
     this.self.dispose()
     this.signs.clear()
     this.maps.dispose()
-    for (const set of Object.values(this.materials)) Object.values(set).forEach((material) => material.dispose())
+    this.quiet()
+    this.tidy(true)
   }
 }
 

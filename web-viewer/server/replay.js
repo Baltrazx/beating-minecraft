@@ -97,14 +97,22 @@ class Recorder {
     const [cx, cz] = [Math.floor(last.p[0] / 16), Math.floor(last.p[2] / 16)]
     const near = (radius) => [...world.columns.values()].filter((e) => Math.max(Math.abs(e.x - cx), Math.abs(e.z - cz)) <= radius)
     const columns = (radius) => near(radius).map((e) => world.pack(e).toString('base64'))
+    const { states } = world
+    const shown = ({ m }) => {
+      if (states && m.t === 'b') return { ...m, l: states.list(m.l), was: states.list(m.was) }
+      if (states && m.t === 'k' && m.a) return { ...m, a: m.a.map(states.info) }
+      return m
+    }
     const data = {
       version: 1,
+      // the numbers in here are those of the pictures of today
+      ...(states && { mods: world.blocks() }),
       time: now,
       dimension: world.dimension,
       minY: world.minY,
       height: world.height,
-      base: { tick: first, entities: [...base.entities.values()].filter((e) => e.info && e.move), state: base.state, cracks: [...base.cracks.values()] },
-      frames: frames.map((f) => f.m),
+      base: { tick: first, entities: [...base.entities.values()].filter((e) => e.info && e.move).map((e) => states ? { ...e, info: states.info(e.info) } : e), state: base.state, cracks: [...base.cracks.values()] },
+      frames: frames.map(shown),
       columns: columns(RADIUS),
       signs: near(RADIUS).map((e) => world.signs(e)).filter(Boolean)
     }

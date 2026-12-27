@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "beater-looks",
+  "version": "1.0.0",
+  "name": "Beater looks",
+  "description": "Writes down how the blocks and mobs of mods look, once, and ends the game",
+  "environment": "client",
+  "entrypoints": { "client": ["beater.looks.Looks"] },
+  "depends": { "fabric-api": "*" }
+}

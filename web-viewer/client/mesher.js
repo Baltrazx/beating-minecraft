@@ -85,6 +85,10 @@ function emit (surface, layer, r, g, b, anim) {
 
 module.exports = function createMesher (data, options = {}) {
   const { quads, models, variants, states: stateVariant, biomes, anim, kinds, masks } = data
+  // a block these pictures do not cover: the last state is the checker
+  const known = stateVariant.length
+  const unknown = data.unknown ?? 1
+  const shown = (state) => state < known ? state : unknown
   const cull = options.cull !== false
   const greedy = options.greedy !== false
   // per state: flags of its first model
@@ -427,7 +431,7 @@ module.exports = function createMesher (data, options = {}) {
               continue
             }
             const at = (ly << 8) | (lz << 4) | ((x + 16) & 15)
-            states[i] = typeof s.blocks === 'number' ? s.blocks : s.blocks[at]
+            states[i] = shown(typeof s.blocks === 'number' ? s.blocks : s.blocks[at])
             light[i] = typeof s.light === 'number' ? s.light : s.light[at]
           }
         }
@@ -479,7 +483,7 @@ module.exports = function createMesher (data, options = {}) {
     states.fill(0)
     light.fill(0xf0)
     const i = step([1, 1, 1])
-    states[i] = state
+    states[i] = shown(state)
     // a biome nobody has: grass and leaves take their plain green
     block(i, 0, 0, 0, biomes.length, 0, null)
     return take()

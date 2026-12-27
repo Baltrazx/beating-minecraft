@@ -54,6 +54,11 @@ class Hands {
     this.last = performance.now()
   }
 
+  // other pictures: whatever is held is built again
+  refresh () {
+    for (const slot of this.slots) this.load(slot, slot.name, slot === this.slots[1])
+  }
+
   holder () {
     const group = new THREE.Group()
     group.matrixAutoUpdate = false

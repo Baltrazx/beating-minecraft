@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "beater_companion",
+  "version": "1.0.0",
+  "name": "Beater companion",
+  "description": "Tells the bot what the installed mods added: block states, shapes, recipes and open windows.",
+  "environment": "*",
+  "entrypoints": { "main": ["beater.companion.FabricEntry"] },
+  "depends": { "fabric-api": "*" }
+}

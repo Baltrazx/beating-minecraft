@@ -1,5 +1,6 @@
 // The public page of the main bot.
 const { loadAssets } = require('./assets')
+const { assetNews } = require('./ui/notice')
 const { View, createRenderer } = require('./view')
 const { perf } = require('./ui/perf')
 const { $, el, text, duration, stopwatch, DIMENSIONS, fill, slots, bubbles } = require('./ui/ui')
@@ -157,7 +158,11 @@ async function startReplay (death) {
   $('replay').hidden = false
   text('replay-title', data ? `Replay: ${death.message || 'Died'}` : 'This recording could not be loaded')
   if (!data) return
-  replay = new Replay(createView(`replay:${death.replay}`), data, showHud)
+  // blocks of mods have other numbers since then, if the pictures were made again
+  const today = data.mods && (await window.fetch(`assets/mods.json?v=${assets.look.stamp}`).then((r) => r.ok ? r.json() : null).catch(() => null))?.blocks
+  if (request !== asked) return
+  const moves = today && Object.entries(data.mods).map(([name, [from, count]]) => [from, count, today[name]?.[1] === count ? today[name][0] : 65535])
+  replay = new Replay(createView(`replay:${death.replay}`), data, showHud, moves)
   stage.classList.add('replaying')
   text('replay-note', 'Not replayed: particles, sounds, open windows, changes of light, and terrain more than a few chunks away.')
   text('replay-speed', '1x')
@@ -429,6 +434,7 @@ function connect () {
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data)
     if (m.t === 'state') showState(m.state)
+    else if (m.t === 'assets') assetNews(m)
     else if (m.t === 'info') showInfo(m)
     else if (m.t === 'thought') thought(m.entry)
     else if (m.t === 'event') events([m.entry])

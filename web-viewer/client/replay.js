@@ -6,7 +6,8 @@ const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buff
 
 class Replay {
   // view: a new View; onState: the hearts and hotbar of the moment
-  constructor (view, data, onState) {
+  // moves: where the numbers of its blocks are in the pictures of today, see worker.js
+  constructor (view, data, onState, moves) {
     this.view = view
     this.data = data
     this.onState = onState
@@ -27,7 +28,7 @@ class Replay {
     this.stale = true
 
     view.clock = { sync () {}, reset () {}, now: () => this.start + this.at }
-    view.open()
+    view.open(moves)
     view.message({ t: 'world', dimension: data.dimension, generation: 1 })
     for (const column of data.columns) view.world.feed(bytes(column))
     for (const signs of data.signs ?? []) view.world.feed(signs)

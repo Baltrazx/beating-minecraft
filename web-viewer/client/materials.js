@@ -40,7 +40,22 @@ void main () {
 const fragment = `
 precision highp float;
 precision highp sampler2DArray;
-uniform sampler2DArray atlas;
+uniform sampler2DArray atlas[PAGES];
+// a texture holds 2048 layers, the next ones are in the next texture
+vec4 pick (vec3 at) {
+#if PAGES == 1
+  return texture(atlas[0], at);
+#else
+  vec2 dx = dFdx(at.xy);
+  vec2 dy = dFdy(at.xy);
+  float layer = floor(at.z + 0.5);
+  if (layer < 2048.0) return textureGrad(atlas[0], vec3(at.xy, layer), dx, dy);
+#if PAGES > 2
+  if (layer >= 4096.0) return textureGrad(atlas[2], vec3(at.xy, layer - 4096.0), dx, dy);
+#endif
+  return textureGrad(atlas[1], vec3(at.xy, layer - 2048.0), dx, dy);
+#endif
+}
 uniform vec3 fogColor;
 uniform float fogNear;
 uniform float fogFar;
@@ -56,7 +71,7 @@ vec3 stars () {
     float turn = n * 2.4;
     vec2 at = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * gl_FragCoord.xy / (420.0 - n * 45.0);
     at += vec2(n * 0.37, n * 0.71 + time * (0.012 + n * 0.006));
-    sum += texture(atlas, vec3(fract(at), portal)).rgb * tints[i] * 1.3;
+    sum += texture(atlas[0], vec3(fract(at), portal)).rgb * tints[i] * 1.3;
   }
   return sum;
 }
@@ -85,7 +100,7 @@ void main () {
 #ifdef CUT
   window_();
 #endif
-  vec4 texel = texture(atlas, vUv);
+  vec4 texel = pick(vUv);
 #if defined(CUTOUT)
   if (texel.a < 0.4) discard;
   texel.a = 1.0;
@@ -106,10 +121,11 @@ void main () {
 
 const PASSES = ['solid', 'cutout', 'blend', 'skin']
 
-// { atlas, skins }: textures; returns { plain: { solid, ... }, cut: { solid, ... } }
+// { atlas, skins }: lists of textures, one set of assets.js; returns { plain: { solid, ... }, cut: { solid, ... } }
 function blockMaterials ({ atlas, skins, portal = -1 }, uniforms) {
   const make = (pass, cut) => {
-    const defines = {}
+    const pages = (pass === 'skin' ? skins : atlas).slice(0, 3)
+    const defines = { PAGES: pages.length }
     if (pass === 'cutout' || pass === 'skin') defines.CUTOUT = 1
     if (pass === 'blend') defines.BLEND = 1
     if (cut) defines.CUT = 1
@@ -119,7 +135,7 @@ function blockMaterials ({ atlas, skins, portal = -1 }, uniforms) {
       vertexShader: vertex,
       fragmentShader: fragment,
       defines,
-      uniforms: { atlas: { value: pass === 'skin' ? skins : atlas }, portal: { value: portal }, ...uniforms },
+      uniforms: { atlas: { value: pages }, portal: { value: portal }, ...uniforms },
       transparent: pass === 'blend',
       side: pass === 'blend' || pass === 'skin' ? THREE.DoubleSide : THREE.FrontSide
     })

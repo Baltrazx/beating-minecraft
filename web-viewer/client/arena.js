@@ -8,6 +8,7 @@ const { el, slots, bubbles, age, stopwatch, DIMENSIONS } = require('./ui/ui')
 const { controls } = require('./ui/controls')
 const { createWindow } = require('./ui/window')
 const { bossBars } = require('./ui/boss')
+const { assetNews } = require('./ui/notice')
 const { settings } = require('./settings')
 const { flyPad } = require('./camera')
 
@@ -42,6 +43,7 @@ function createTile (name) {
   const air = el('div', { className: 'air', title: 'Air' })
   air.hidden = true
   const info = el('div', { className: 'info' })
+  const run = el('div', { className: 'info' })
   const goal = el('div', { className: 'goal' })
   const thought = el('div', { className: 'thought' })
   const effects = el('div', { className: 'effects' })
@@ -77,7 +79,7 @@ function createTile (name) {
   const big = el('button', { type: 'button', textContent: 'Full', title: 'Fill the page (double click)', onclick: () => setFull(full === tile ? null : tile) })
   const pad = flyPad(() => { selected = tile })
   root.append(surface, veil, boss,
-    el('div', { className: 'hud' }, el('div', {}, el('b', { textContent: name }), ' ', badge, ' ', health, ' ', food, ' ', more), air, outdated, info, goal, thought, rows.hotbar, rows.main, rows.worn, effects),
+    el('div', { className: 'hud' }, el('div', {}, el('b', { textContent: name }), ' ', badge, ' ', health, ' ', food, ' ', more), air, outdated, info, run, goal, thought, rows.hotbar, rows.main, rows.worn, effects),
     events,
     el('div', { className: 'modes' }, ...buttons, pin, big), window_.node, pad, help)
   tile.setMode(modes.get(name) ?? 'third')
@@ -103,7 +105,7 @@ function createTile (name) {
     set(outdated, old && s.online ? `Offline · last values from ${age(s.silent)} ago` : '')
     // a new run under this name has nothing to show yet: not the last one's numbers
     if (!s.online && !old) {
-      for (const node of [health, food, more, info, effects, ...Object.values(rows)]) node.replaceChildren()
+      for (const node of [health, food, more, info, run, effects, ...Object.values(rows)]) node.replaceChildren()
       air.hidden = true
     }
     set(veil, s.status === 'disconnected' ? `Disconnected ${age(s.silent)} ago` : s.status === 'stale' ? `No data for ${age(s.silent)}` : s.status === 'dead' ? 'Dead' : s.online ? '' : 'Connecting…')
@@ -120,6 +122,8 @@ function createTile (name) {
     }
     // the clock stands still while nothing is heard from the bot
     const until = Date.now() - (old ? s.silent * 1000 : 0)
+    const deaths = s.run?.deaths ?? 0
+    set(run, s.online && s.run ? `Run ${stopwatch(Math.max(0, until - s.run.since) / 1000)} · ${deaths} death${deaths === 1 ? '' : 's'}` : '')
     set(goal, s.goal ? `Goal: ${s.goal}${s.goalSince ? ` (${stopwatch(Math.max(0, until - s.goalSince) / 1000)})` : ''}` : '')
     const said = s.thought && s.thoughtAt ? Math.round((until - s.thoughtAt) / 1000) : 0
     set(thought, s.thought ? `${s.thought}${said >= 30 ? ` (${age(said)} ago)` : ''}` : '')
@@ -158,6 +162,7 @@ function createTile (name) {
     if (hovered === tile) hovered = null
     if (selected === tile) selected = null
     if (full === tile) setFull(null)
+    window_.close()
     root.remove()
   }
   grid.append(root)
@@ -319,6 +324,7 @@ function connect () {
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data)
     if (m.t === 'bots') show(m.bots)
+    else if (m.t === 'assets') assetNews(m)
   }
   socket.onclose = () => {
     status.textContent = 'Viewer server lost, retrying…'

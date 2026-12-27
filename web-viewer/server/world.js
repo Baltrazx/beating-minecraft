@@ -1,6 +1,7 @@
 // A server side copy of what one bot can see, built from the chunk data the bot forwards, and the
 // compact column format the browser gets.
 const zlib = require('zlib')
+const { translator, registryFor } = require('./modstates')
 
 const CHUNK_MESSAGE = 1
 const blockClasses = new Map()
@@ -8,22 +9,25 @@ const blockClass = (version) => {
   if (!blockClasses.has(version)) blockClasses.set(version, require('prismarine-block')(version))
   return blockClasses.get(version)
 }
+// null for the blocks of mods, which this process does not know
+const blockOf = (version, state) => { try { return blockClass(version).fromStateId(state, 0) } catch { return null } }
 const SIGNS = /(sign|banner)$/
 const chunkClasses = new Map()
-const chunkClass = (version) => {
-  if (!chunkClasses.has(version)) chunkClasses.set(version, require('prismarine-chunk')(version))
-  return chunkClasses.get(version)
+const chunkClass = (version, mods) => {
+  const key = `${version}/${mods?.size ?? ''}`
+  if (!chunkClasses.has(key)) chunkClasses.set(key, require('prismarine-chunk')(mods ? registryFor(version, mods) : version))
+  return chunkClasses.get(key)
 }
 
-// block states of one section as palette and indices
-function packSection (section, out) {
+// block states of one section as palette and indices. `of` gives the pages' number for a state
+function packSection (section, out, of) {
   const container = section.data
   if (container.value !== undefined) { // a single state for all 4096 blocks
     if (container.value === 0) return out.push(Buffer.from([0]))
     const head = Buffer.alloc(5)
     head[0] = 1
     head.writeUInt16LE(1, 1)
-    head.writeUInt16LE(container.value, 3)
+    head.writeUInt16LE(of(container.value), 3)
     return out.push(head)
   }
   const bits = container.data
@@ -32,7 +36,7 @@ function packSection (section, out) {
     const head = Buffer.alloc(3 + palette.length * 2)
     head[0] = 1
     head.writeUInt16LE(palette.length, 1)
-    palette.forEach((state, i) => head.writeUInt16LE(state, 3 + i * 2))
+    palette.forEach((state, i) => head.writeUInt16LE(of(state), 3 + i * 2))
     out.push(head)
     if (palette.length === 1) return
     const indices = Buffer.alloc(4096)
@@ -43,7 +47,7 @@ function packSection (section, out) {
   const states = Buffer.alloc(3 + 8192)
   states[0] = 1
   states.writeUInt16LE(0xffff, 1)
-  for (let i = 0; i < 4096; i++) states.writeUInt16LE(palette ? palette[bits.get(i)] : bits.get(i), 3 + i * 2)
+  for (let i = 0; i < 4096; i++) states.writeUInt16LE(of(palette ? palette[bits.get(i)] : bits.get(i)), 3 + i * 2)
   out.push(states)
 }
 
@@ -55,6 +59,7 @@ const bit = (longs, n) => {
   return !!long && ((long[(n & 63) < 32 ? 1 : 0] >>> (n & 31)) & 1) === 1
 }
 const DARK = new Uint8Array(2048)
+const same = (state) => state
 
 // Columns the bot no longer has are kept in their packed form only, so that the free camera can
 // still look at them. One budget for all bots of this server; the longest gone go first.
@@ -87,17 +92,37 @@ function packLight (sky, block, out) {
 }
 
 class World {
-  constructor () {
+  // blocks: gives the numbers of the mods' blocks in the current pictures
+  constructor (blocks = () => ({})) {
+    this.blocks = blocks
     this.reset({ dimension: 'overworld', minY: -64, height: 384, version: '26.1' })
     this.reported = false // no bot has said which world this is
   }
 
-  reset ({ dimension, minY, height, version, seed = '' }) {
+  reset ({ dimension, minY, height, version, seed = '', mods = null }) {
     this.clear()
+    this.mods = mods
+    this.states = translator(mods, this.blocks())
     Object.assign(this, { dimension, minY, height, version, seed, reported: true })
     this.columns = new Map() // "x,z" -> { x, z, column, packed, revision }
     this.lids = new Set() // "x,y,z" of open chests and shulker boxes
     this.generation = (this.generation || 0) + 1
+  }
+
+  // Other pictures: the mods' blocks have other numbers in them. Everything is sent again; what is
+  // only kept packed cannot be translated any more.
+  renumber () {
+    if (!this.mods) return
+    this.states = translator(this.mods, this.blocks())
+    for (const [key, entry] of this.columns) {
+      if (entry.column) {
+        entry.packed = null
+        entry.revision++
+      } else {
+        forget(entry)
+        this.columns.delete(key)
+      }
+    }
   }
 
   clear () {
@@ -109,7 +134,7 @@ class World {
     const key = `${meta.x},${meta.z}`
     let entry = this.columns.get(key)
     if (meta.t === 'chunk') {
-      const Chunk = chunkClass(this.version)
+      const Chunk = chunkClass(this.version, this.mods)
       const column = new Chunk({ minY: this.minY, worldHeight: this.height })
       column.load(data)
       forget(entry)
@@ -147,8 +172,8 @@ class World {
       const p = key.split(',').map(Number)
       const state = entry.column ? this.stateAt(...p) : entry.blocks?.get(key)
       if (state === undefined) continue
-      const block = blockClass(this.version).fromStateId(state, 0)
-      if (SIGNS.test(block.name)) list.push({ p, name: block.name, props: block.getProperties(), ...sign })
+      const block = blockOf(this.version, state)
+      if (block && SIGNS.test(block.name)) list.push({ p, name: block.name, props: block.getProperties(), ...sign })
     }
     return { t: 'signs', x: entry.x, z: entry.z, list }
   }
@@ -174,14 +199,14 @@ class World {
     }
   }
 
-  // the block at a place, undefined where the bot has no column there
+  // the block at a place in the numbers of the bot's server, undefined where the bot has no column there
   stateAt (x, y, z) {
     const column = this.columns.get(`${x >> 4},${z >> 4}`)?.column
     if (!column || y < this.minY || y >= this.minY + this.height) return undefined
     return column.getBlockStateId({ x: x & 15, y, z: z & 15 })
   }
 
-  // [x, y, z, state, ...]
+  // [x, y, z, state, ...], in the numbers of the bot's server
   change (list) {
     for (let i = 0; i < list.length; i += 4) {
       const [x, y, z, state] = [list[i], list[i + 1], list[i + 2], list[i + 3]]
@@ -189,7 +214,7 @@ class World {
       if (!entry?.column || y < this.minY || y >= this.minY + this.height) continue
       entry.column.setBlockStateId({ x: x & 15, y, z: z & 15 }, state)
       // a sign that is gone takes its writing with it
-      if (entry.signs?.has(`${x},${y},${z}`) && !SIGNS.test(blockClass(this.version).fromStateId(state, 0).name)) {
+      if (entry.signs?.has(`${x},${y},${z}`) && !SIGNS.test(blockOf(this.version, state)?.name)) {
         entry.signs.delete(`${x},${y},${z}`)
         entry.revision++
       }
@@ -203,6 +228,7 @@ class World {
     if (entry.packed) return entry.packed
     const { column } = entry
     const count = column.sections.length
+    const of = this.states?.of ?? same
     const out = []
     // a sky light section the server did not send is lit like the bottom of the one above it
     let above = new Uint8Array(2048).fill(this.dimension === 'overworld' ? 0xff : 0)
@@ -217,7 +243,7 @@ class World {
       }
     }
     for (let n = 0; n < count; n++) {
-      packSection(column.sections[n], out)
+      packSection(column.sections[n], out, of)
       packLight(sky[n], entry.block[n + 1], out)
       const biomes = Buffer.alloc(64)
       const container = column.biomes[n].data

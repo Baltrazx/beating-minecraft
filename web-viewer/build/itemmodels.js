@@ -5,6 +5,9 @@ const fs = require('fs')
 const path = require('path')
 const { createCanvas, loadImage } = require('canvas')
 const { clientJar } = require('./clientjar')
+const mods = require('./mods')
+const looks = require('./looks')
+const { checker, note } = require('./missing')
 
 const COLUMNS = 64
 const DISPLAYS = ['thirdperson_righthand', 'thirdperson_lefthand', 'firstperson_righthand', 'firstperson_lefthand', 'ground', 'head', 'gui', 'fixed']
@@ -19,19 +22,23 @@ const short = (name) => name.replace(/^minecraft:/, '')
 async function buildItemModels (out, version) {
   const jar = await clientJar(version)
   const read = (file) => jar.get(`assets/minecraft/${file}`)?.()
-  const json = (file) => { const data = read(file); return data && JSON.parse(data) }
+  // things of mods have a namespace in their name
+  const lookup = (kind, id, type) => id.includes(':') ? mods.read(kind, id, type) : read(`${kind}/${id}.${type}`)
+  const json = (kind, id) => { const data = lookup(kind, id, 'json'); return data && JSON.parse(data) }
 
   // a model with everything its parents say
   const resolved = new Map()
   function model (id) {
     if (resolved.has(id)) return resolved.get(id)
-    const own = json(`models/${id}.json`) || {}
+    const found = json('models', id)
+    const own = found || {}
     const parent = own.parent ? model(short(own.parent)) : { display: {}, textures: {} }
     const made = {
       generated: parent.generated || /builtin\/generated/.test(own.parent || ''),
       display: { ...parent.display, ...own.display },
       textures: { ...parent.textures, ...own.textures },
-      elements: own.elements || parent.elements
+      elements: own.elements || parent.elements,
+      missing: !found && !id.startsWith('builtin/')
     }
     resolved.set(id, made)
     return made
@@ -43,25 +50,30 @@ async function buildItemModels (out, version) {
   const images = new Map()
   const image = async (id) => {
     if (!images.has(id)) {
-      const data = read(`textures/${id}.png`)
+      const data = lookup('textures', id, 'png')
       images.set(id, data ? await loadImage(data) : null)
     }
     return images.get(id)
   }
   async function cell (layers) {
-    const key = layers.map((l) => `${l.texture}/${l.tint ?? ''}`).join(',')
+    const key = layers.map((l) => `${l.part?.key ?? l.texture}/${l.tint ?? ''}`).join(',')
     if (cells.has(key)) return cells.get(key)
     const canvas = createCanvas(16, 16)
     const g = canvas.getContext('2d')
     g.imageSmoothingEnabled = false
-    for (const { texture, tint } of layers) {
-      const img = await image(texture)
-      if (!img) continue
+    for (const { texture, tint, part } of layers) {
+      let img = await image(texture)
+      if (!img) {
+        note('textures', texture)
+        img = checker()
+      }
+      if (part) img = mods.cut(img, part.rect)
+      const height = !texture.includes(':') || mods.animated(texture) ? img.width : img.height
       // only the first frame of animated textures
       const layer = createCanvas(16, 16)
       const t = layer.getContext('2d')
       t.imageSmoothingEnabled = false
-      t.drawImage(img, 0, 0, img.width, img.width, 0, 0, 16, 16)
+      t.drawImage(img, 0, 0, img.width, height, 0, 0, 16, 16)
       if (tint != null) {
         const data = t.getImageData(0, 0, 16, 16)
         for (let i = 0; i < data.data.length; i += 4) {
@@ -85,7 +97,8 @@ async function buildItemModels (out, version) {
 
   async function elementsOf (made, tints) {
     const texture = (ref) => {
-      for (let n = 0; ref?.startsWith?.('#') && n < 8; n++) ref = made.textures[ref.slice(1)]
+      // the game also takes the name of a texture without its #
+      for (let n = 0; n < 8 && typeof ref === 'string' && (ref.startsWith('#') || made.textures[ref]); n++) ref = made.textures[ref.replace(/^#/, '')]
       ref = ref?.sprite ?? ref
       return ref && short(ref)
     }
@@ -95,14 +108,17 @@ async function buildItemModels (out, version) {
       for (const [direction, face] of Object.entries(element.faces)) {
         const dir = DIRS.indexOf(direction)
         const name = texture(face.texture)
-        if (dir < 0 || !name) continue
+        if (dir < 0) continue
         let uv = face.uv
         if (!uv) {
           const [a, b] = [UV_AT[dir](...element.from), UV_AT[dir](...element.to)]
           uv = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]
         }
         const tint = face.tintindex >= 0 ? tintOf(tints?.[face.tintindex]) : undefined
-        faces.push([dir, await cell([{ texture: name, tint }]), ...uv, face.rotation || 0])
+        const sheet = name?.includes(':') && await image(name)
+        const part = sheet && mods.part(sheet, name, [[uv[0], uv[1]], [uv[2], uv[3]]])
+        if (part) uv = part.uvs.flat()
+        faces.push([dir, await cell([{ texture: name ?? 'missing', tint, part }]), ...uv, face.rotation || 0])
       }
       elements.push({ f: element.from, t: element.to, ...(element.rotation && { r: element.rotation }), s: faces })
     }
@@ -117,7 +133,9 @@ async function buildItemModels (out, version) {
     if (seen.has(key)) return seen.get(key)
     const made = model(id)
     const result = { d: displayOf(made.display) }
-    if (special) result.s = special === 'shield' || special === 'trident' ? special : 'block'
+    // the game shows its checker for a model that is not there
+    if (made.missing && !special) result.c = await cell([{ texture: id }])
+    else if (special) result.s = special === 'shield' || special === 'trident' ? special : 'block'
     else if (made.generated) {
       const layers = []
       for (let n = 0; made.textures[`layer${n}`]; n++) layers.push({ texture: short(made.textures[`layer${n}`]), tint: tintOf(tints?.[n]) })
@@ -131,7 +149,7 @@ async function buildItemModels (out, version) {
 
   // which model an item definition picks in a situation: { use: stage or null, cast, charged, gui }
   function pick (node, when) {
-    const type = short(node.type)
+    const type = short(node.type ?? node['fabric:type'] ?? '')
     if (type === 'model') return { id: short(node.model), tints: node.tints }
     if (type === 'special') return { id: short(node.base), special: short(node.model.type) }
     if (type === 'composite') return pick(node.models[0], when)
@@ -154,13 +172,34 @@ async function buildItemModels (out, version) {
       const found = want && node.cases.find((c) => [c.when].flat().includes(want))
       return pick(found?.model || node.fallback || node.cases[0].model, when)
     }
-    return { id: 'item/generated' }
+    // something of a mod's own: the first model of the game's kind it names, off rather than on
+    const names = (value) => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(names) : []
+    const [found] = names({ ...node, type: null, 'fabric:type': null }).filter((id) => json('models', short(id))).sort((a, b) => /inactive|off$/.test(b) - /inactive|off$/.test(a))
+    return { id: found ? short(found) : 'item/generated' }
+  }
+
+  // An item as the game draws it, where the files do not say it: its faces one by one.
+  async function drawn ({ display, faces }) {
+    const list = []
+    for (const { texture: full, color, points, uvs } of faces) {
+      const texture = short(full)
+      const sheet = await image(texture)
+      const part = sheet && mods.part(sheet, texture, uvs)
+      list.push([await cell([{ texture, tint: color, part }]), ...points.flat(), ...(part?.uvs ?? uvs).flat()])
+    }
+    return models.push({ d: Object.fromEntries(DISPLAYS.filter((name) => display[name]).map((name) => [name, display[name]])), q: list }) - 1
   }
 
   const items = {}
   const names = [...jar.keys()].map((k) => /^assets\/minecraft\/items\/(.+)\.json$/.exec(k)?.[1]).filter(Boolean)
+  names.push(...Object.keys(mods.all('items')))
   for (const name of names) {
-    const definition = json(`items/${name}.json`).model
+    const look = looks.item(name)
+    if (look?.faces.length) {
+      items[name] = { idle: await drawn(look) }
+      continue
+    }
+    const definition = json('items', name).model
     const variants = {}
     for (const [variant, when] of [['idle', {}], ['use0', { use: 0 }], ['use1', { use: 1 }], ['use2', { use: 2 }], ['cast', { cast: true }], ['charged', { charged: true }], ['gui', { gui: true }]]) {
       const index = await entry(pick(definition, when))

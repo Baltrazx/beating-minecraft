@@ -219,6 +219,14 @@ function entityInfo (bot, e, vehicle, paintings) {
   return info
 }
 
+// How long each bot has been at it and how often it died, for its tile. Kept per name for as long
+// as this process runs, so that a reconnect does not start the count again.
+const runs = new Map()
+function runOf (name) {
+  if (!runs.has(name)) runs.set(name, { since: Date.now(), deaths: 0 })
+  return runs.get(name)
+}
+
 function createPublisher (port, role) {
   let bot = null
   let unwatch = null
@@ -259,7 +267,7 @@ function createPublisher (port, role) {
     if (!force && key === dimension) return
     dimension = key
     sent.clear()
-    link.send({ t: 'world', dimension: `${bot.game.dimension}`.replace('minecraft:', ''), minY: bot.game.minY ?? 0, height: bot.game.height ?? 256, version: bot.version, seed })
+    link.send({ t: 'world', dimension: `${bot.game.dimension}`.replace('minecraft:', ''), minY: bot.game.minY ?? 0, height: bot.game.height ?? 256, version: bot.version, seed, mods: bot.mods?.layout })
   }
 
   // everything from the start, for a new connection or a new bot
@@ -413,6 +421,7 @@ function createPublisher (port, role) {
       health = next.health
     })
     on(next, 'death', () => {
+      runOf(next.username).deaths++
       link.send({ t: 'dead', id: -1 })
       event('death', lastDeath ?? 'Died')
       lastDeath = null
@@ -567,6 +576,7 @@ function createPublisher (port, role) {
     const window = bot.currentWindow
     if (!window) return null
     const type = `${window.type}`.replace('minecraft:', '')
+    if (type.includes(':')) return bot.mods?.window ? { mod: true, ...require('../mods/describe').describe(bot.mods, `${window.title ?? ''}`) } : null
     return {
       type,
       // the title of a plain container says what it is: a barrel, an ender chest, ...
@@ -622,6 +632,7 @@ function createPublisher (port, role) {
       s = {
         online: true,
         name: bot.username,
+        run: { ...runOf(bot.username) },
         mode: bot.game.gameMode,
         health: bot.health,
         food: bot.food,
@@ -751,6 +762,7 @@ function createPublisher (port, role) {
       })
       on(next, 'windowOpen', window)
       on(next, 'windowClose', window)
+      on(next, 'modWindow', window)
       on(client, 'block_break_animation', (p) => {
         if (link.up && p.entityId !== next.entity?.id) link.send({ t: 'crack', id: p.entityId, p: [p.location.x, p.location.y, p.location.z], stage: p.destroyStage > 9 ? -1 : p.destroyStage })
       })

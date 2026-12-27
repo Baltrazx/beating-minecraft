@@ -14,6 +14,7 @@ const World = require('./server/world')
 const records = require('./server/records')
 const skins = require('./server/skins')
 const replays = require('./server/replay')
+const { Pictures } = require('./server/pictures')
 
 const mode = process.argv[2] === 'arena' ? 'arena' : 'dashboard'
 const env = process.env
@@ -26,6 +27,7 @@ const MAX_SOCKETS = 600 // two per visible bot plus one per page, only a guard a
 const MAX_MAPS = 256
 const dist = path.resolve(env.DIST_DIR || path.join(__dirname, 'dist'))
 
+const pictures = new Pictures(dist)
 const bots = new Map() // name ('' for the dashboard's bot) -> Bot
 const pages = new Set()
 let sockets = 0
@@ -41,7 +43,7 @@ const broadcast = (message) => {
 class Bot {
   constructor (key) {
     this.key = key
-    this.world = new World()
+    this.world = new World(() => pictures.blocks)
     this.live = new Set()
     this.watchers = new Set() // world sockets
     this.thoughts = []
@@ -98,8 +100,9 @@ class Bot {
         this.recorder?.note(m, this.world)
         for (const move of m.e ?? []) this.entity(move[0]).move = move
         for (const id of m.g ?? []) this.entities.delete(id)
-        if (this.live.size) this.relay(changed ? JSON.stringify(m) : raw.toString())
-        return
+        if (!this.live.size) return
+        if (this.world.states && m.a) return this.relay(JSON.stringify({ ...m, a: m.a.map(this.world.states.info) }))
+        return this.relay(changed ? JSON.stringify(m) : raw.toString())
       }
       case 'swing':
       case 'hurt':
@@ -134,7 +137,7 @@ class Bot {
       case 'b':
         this.recorder?.note(m, this.world) // before the change: it keeps what was there
         this.world.change(m.l)
-        return this.toWatchers(raw.toString(), m.l)
+        return this.toWatchers(this.world.states ? JSON.stringify({ ...m, l: this.world.states.list(m.l) }) : raw.toString(), m.l)
       case 'lid': {
         this.recorder?.note(m, this.world)
         const key = m.p.join()
@@ -147,6 +150,7 @@ class Bot {
       case 'world':
         this.recorder?.note(m, this.world)
         this.world.reset(m)
+        if (this.world.states) pictures.want(m.mods, this.world.states.missing)
         this.entities.clear()
         this.relay(JSON.stringify(this.hello()))
         for (const watcher of this.watchers) watcher.restart()
@@ -199,14 +203,29 @@ class Bot {
   }
 
   hello () {
-    return { t: 'world', dimension: this.world.dimension, minY: this.world.minY, height: this.world.height, generation: this.world.generation, world: this.world.reported ? `${this.world.dimension}/${this.world.seed}` : undefined }
+    return { t: 'world', dimension: this.world.dimension, minY: this.world.minY, height: this.world.height, generation: this.world.generation, assets: pictures.stamp, world: this.world.reported ? `${this.world.dimension}/${this.world.seed}` : undefined }
   }
 
   snapshot () {
     const all = [...this.entities.values()].filter((e) => e.info && e.move)
-    return this.tick && { ...this.tick, a: all.map((e) => e.info), e: all.map((e) => e.move), g: [], reset: true }
+    const { states } = this.world
+    return this.tick && { ...this.tick, a: all.map((e) => states ? states.info(e.info) : e.info), e: all.map((e) => e.move), g: [], reset: true }
   }
 }
+
+// ---- the pictures ----
+const news = () => ({ t: 'assets', stamp: pictures.stamp, building: pictures.building })
+pictures.on('building', () => broadcast(news()))
+// Pages exchange them without loading again. A page gets the word before any column with new numbers.
+pictures.on('change', () => {
+  console.log(`New pictures for the pages (${pictures.stamp})`)
+  broadcast(news())
+  for (const bot of bots.values()) {
+    bot.world.renumber()
+    for (const { ws } of bot.watchers) json(ws, { t: 'assets', stamp: pictures.stamp, again: !!bot.world.mods })
+    if (bot.world.states) pictures.want(bot.world.mods, bot.world.states.missing)
+  }
+})
 
 // ---- the bots' side ----
 const feeds = net.createServer((socket) => {
@@ -340,6 +359,7 @@ function placeholder () {
 function page (ws) {
   pages.add(ws)
   ws.on('close', () => pages.delete(ws))
+  json(ws, news())
   if (mode === 'arena') return json(ws, { t: 'bots', bots: list() })
   const bot = bots.get('')
   json(ws, { t: 'thoughts', list: bot?.thoughts ?? [] })

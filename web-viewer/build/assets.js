@@ -2,8 +2,12 @@
 const fs = require('fs')
 const path = require('path')
 const { createCanvas, loadImage } = require('canvas')
+const mods = require('./mods')
 
 const data = path.join(path.dirname(require.resolve('minecraft-assets/package.json')), 'minecraft-assets/data')
+
+// lists that mods add to
+const MODDED = { 'blocks_states.json': 'blockstates', 'blocks_models.json': 'models' }
 
 // falls back to older versions for what the newest one does not ship
 function assets (version) {
@@ -12,9 +16,16 @@ function assets (version) {
   const images = new Map()
   return {
     find,
-    json: (file) => JSON.parse(fs.readFileSync(find(file), 'utf8')),
+    json (file) {
+      const own = JSON.parse(fs.readFileSync(find(file), 'utf8'))
+      return MODDED[file] ? Object.assign(own, mods.all(MODDED[file])) : own
+    },
     // null when there is no such texture
     image (name) {
+      if (name.includes(':')) {
+        if (!images.has(name)) images.set(name, Promise.resolve(mods.image(name.replace(/^blocks\//, ''))))
+        return images.get(name)
+      }
       if (!images.has(name)) {
         const file = find(`${name}.png`)
         images.set(name, file ? loadImage(file) : Promise.resolve(null))

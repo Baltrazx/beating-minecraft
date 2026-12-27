@@ -2,7 +2,8 @@
 const THREE = require('three')
 const { createModel, animate, curl } = require('./models')
 const { frame, painting, place, charge, crackle } = require('./hanging')
-const { buildItem, grip, crown, wear, spread, isArmor, useKind, useHand, variantOf, blockMesh, blockState } = require('./items')
+const { buildItem, grip, crown, wear, spread, isArmor, useKind, useHand, variantOf, blockMesh, blockState, checker, UNKNOWN } = require('./items')
+const { onChange } = require('./changes')
 const { Track, turn } = require('./track')
 const { boat, paddle, seatHeight } = require('./boats')
 const { skinFor, slimModel } = require('./skins')
@@ -105,15 +106,20 @@ function sprite (url, size, repeat) {
   return object
 }
 
+// other pictures: those cut from the old sheet go
+onChange(() => {
+  for (const key of [...spriteMaps.keys()]) if (key.startsWith('icon:')) spriteMaps.delete(key)
+})
+
 // a picture of an item that always faces the camera, as thrown things do
 function itemSprite (assets, name, size) {
   const entry = assets.icons.items[name]
-  if (!entry || !assets.sheet) return new THREE.Group()
   const { size: cell, columns } = assets.icons
   const key = `icon:${name}`
   if (!spriteMaps.has(key)) {
     const canvas = Object.assign(document.createElement('canvas'), { width: cell, height: cell })
-    canvas.getContext('2d').drawImage(assets.sheet, (entry[0] % columns) * cell, Math.floor(entry[0] / columns) * cell, cell, cell, 0, 0, cell, cell)
+    if (entry) canvas.getContext('2d').drawImage(assets.sheet, (entry[0] % columns) * cell, Math.floor(entry[0] / columns) * cell, cell, cell, 0, 0, cell, cell)
+    else canvas.getContext('2d').drawImage(checker(), 0, 0, cell, cell)
     const texture = new THREE.CanvasTexture(canvas)
     texture.magFilter = THREE.NearestFilter
     texture.colorSpace = THREE.SRGBColorSpace
@@ -128,7 +134,7 @@ function itemSprite (assets, name, size) {
 function blockBox (assets, actor, block, [w, h, d], [x, y, z] = [0, 0, 0]) {
   const group = new THREE.Group()
   group.position.set(x - w / 2, y, z - d / 2)
-  blockState(assets, block).then((state) => blockMesh(assets, state, actor.blockLook())).then((mesh) => {
+  blockState(assets, block).then((state) => blockMesh(assets, state ?? UNKNOWN, actor.blockLook())).then((mesh) => {
     if (!mesh) return
     mesh.scale.set(w / 64, h / 64, d / 64)
     group.add(mesh)
@@ -203,10 +209,10 @@ function shape (assets, actor, info) {
       piece.position.set(x, y + 1, 0)
       group.add(piece)
     }
-  } else if (!INVISIBLE.test(name)) {
-    // nothing known: visible, so it gets noticed
-    console.warn('no model for', name)
-    group.add(blockBox(assets, actor, 'purple_wool', [Math.min(1, info.width || 0.4), Math.min(2, info.height || 0.4), Math.min(1, info.width || 0.4)]))
+  } else if (assets.mobs[name]?.draw === 'item') group.add(itemSprite(assets, name, 0.4))
+  else if (!INVISIBLE.test(name) && assets.mobs[name]?.draw !== 'nothing') {
+    // nothing known: a box of its size in the checker of missing pictures
+    group.add(blockBox(assets, actor, null, [info.width || 0.4, info.height || 0.4, info.width || 0.4]))
   }
   return group
 }
@@ -281,13 +287,22 @@ class Actor {
     else if (this.dressed) this.dress(null, null, [])
   }
 
+  // other pictures: whatever is made of blocks and items is made again
+  refresh () {
+    for (const material of Object.values(this.blockMaterialsSet ?? {})) material.dispose()
+    this.blockMaterialsSet = null
+    this.build(this.info, this.info.meta ?? {})
+    this.describe(this.info)
+  }
+
   build (info, meta) {
     // before they are taken out: models make their geometry anew for every entity
     this.disposeShapes()
     this.object.clear()
     this.disposeOwn()
     this.light = -1
-    const model = this.assets.mobs[info.name]
+    const known = this.assets.mobs[info.name]
+    const model = known?.bones ? known : null
     this.model = null
     // babies without a shape of their own are shrunk as a whole, with all they carry
     this.baby = !!(meta.baby && model?.forms.baby)

@@ -47,4 +47,4 @@ async function clientJar (version) {
   return zip(fs.readFileSync(file))
 }
 
-module.exports = { clientJar }
+module.exports = { clientJar, zip }

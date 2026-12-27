@@ -3,6 +3,7 @@ const fs = require('fs')
 const path = require('path')
 const { createCanvas } = require('canvas')
 const { assets, patch, colorOf, chestSkin } = require('./assets')
+const { note } = require('./missing')
 
 const SIZE = 48
 const COLUMNS = 32
@@ -35,7 +36,15 @@ function render (model, sheet, columns) {
     return [(8 + v[0] + tx) * SIZE / 16, (8 - v[1] - ty) * SIZE / 16, v[2]]
   }
   const faces = []
-  for (const element of model.e) {
+  const add = (points, cell, uv) => {
+    const [a, b, c] = points
+    // counter-clockwise on screen (y down) faces the viewer
+    const facing = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    if (facing < -0.01) faces.push({ points, cell, uv, depth: points.reduce((s, p) => s + p[2], 0) })
+  }
+  const pairs = (list, n) => list.reduce((out, v, i) => { i % n ? out.at(-1).push(v) : out.push([v]); return out }, [])
+  for (const [cell, ...rest] of model.q ?? []) add(pairs(rest.slice(0, 12), 3).map(place), cell, pairs(rest.slice(12), 2))
+  for (const element of model.e ?? []) {
     const r = element.r
     const inside = (p) => {
       if (!r) return p
@@ -46,12 +55,8 @@ function render (model, sheet, columns) {
     }
     for (const [dir, cell, u1, v1, u2, v2, rotation] of element.s) {
       const points = CORNERS[dir].map((c) => place(inside(c.map((t, i) => t ? element.t[i] : element.f[i]))))
-      const [a, b, c] = points
-      // counter-clockwise on screen (y down) faces the viewer
-      const facing = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-      if (facing >= -0.01) continue
       const uv = [[u1, v1], [u1, v2], [u2, v2], [u2, v1]]
-      faces.push({ points, cell, uv: points.map((_, i) => uv[(i + rotation / 90) % 4]), depth: points.reduce((s, p) => s + p[2], 0) })
+      add(points, cell, points.map((_, i) => uv[(i + rotation / 90) % 4]))
     }
   }
   const canvas = createCanvas(SIZE, SIZE)
@@ -203,7 +208,7 @@ module.exports = async function buildIcons (out, version, models) {
       if (canvas) return { canvas }
     }
     const made = models.models[models.items[name]?.gui ?? models.items[name]?.idle]
-    if (made?.e) return { canvas: render(made, models.sheet, models.columns), cube: true }
+    if (made?.e || made?.q) return { canvas: render(made, models.sheet, models.columns), cube: true }
     if (made?.c !== undefined) {
       const canvas = createCanvas(SIZE, SIZE)
       const g = canvas.getContext('2d')
@@ -240,12 +245,11 @@ module.exports = async function buildIcons (out, version, models) {
   }
 
   const found = []
-  const missing = []
   for (const { name } of mcData.itemsArray) {
     if (name === 'air') continue
     const made = await icon(name)
     if (made) found.push({ name, ...made })
-    else missing.push(name)
+    else note('items', name) // the pages draw a checker
   }
   const sheet = createCanvas(COLUMNS * SIZE, Math.ceil(found.length / COLUMNS) * SIZE)
   const g = sheet.getContext('2d')
@@ -256,5 +260,5 @@ module.exports = async function buildIcons (out, version, models) {
   })
   fs.writeFileSync(path.join(out, 'icons.png'), sheet.toBuffer('image/png'))
   fs.writeFileSync(path.join(out, 'icons.json'), JSON.stringify({ size: SIZE, columns: COLUMNS, rows: Math.ceil(found.length / COLUMNS), items: index }))
-  console.log(`${found.length} item icons${missing.length ? `, without one: ${missing.join(' ')}` : ''}`)
+  console.log(`${found.length} item icons`)
 }

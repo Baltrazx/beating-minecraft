@@ -5,7 +5,11 @@ const path = require('path')
 const zlib = require('zlib')
 const { createCanvas } = require('canvas')
 const { assets } = require('./assets')
+const mods = require('./mods')
+const looks = require('./looks')
+const installed = require('../../mods')
 const blockEntity = require('./blockentities')
+const { checkerPixels, note } = require('./missing')
 const { OPAQUE, SELF_CULL, WATER, LAVA, WATERLOGGED, SOLID, LEAVES, BODY, DOWN, UP, NORTH, SOUTH, WEST, EAST } = require('../client/flags')
 
 const DIRS = { down: DOWN, up: UP, north: NORTH, south: SOUTH, west: WEST, east: EAST }
@@ -65,22 +69,25 @@ module.exports = async function buildBlocks (out, version) {
 
   // ---- textures ----
   const layers = []
-  const missing = new Set()
   const layerOf = new Map()
   const anim = {}
-  async function layer (name) {
-    if (layerOf.has(name)) return layerOf.get(name)
+  async function layer (name, part) {
+    const key = part?.key ?? name
+    if (layerOf.has(key)) return layerOf.get(key)
     const promise = (async () => {
-      const img = await source.image(`blocks/${name}`)
+      let img = await source.image(`blocks/${name}`)
       if (!img) {
-        missing.add(name)
+        note('textures', name)
         return 0
       }
-      const frames = img.height > img.width && img.height % img.width === 0 ? img.height / img.width : 1
+      const strip = !name.includes(':') || mods.animated(name)
+      if (part) img = mods.cut(img, part.rect)
+      const frames = strip && img.height > img.width && img.height % img.width === 0 ? img.height / img.width : 1
+      const height = strip ? img.width * frames : img.height
       const canvas = createCanvas(16, 16 * frames)
       const g = canvas.getContext('2d')
       g.imageSmoothingEnabled = false
-      g.drawImage(img, 0, 0, img.width, img.width * frames, 0, 0, 16, 16 * frames)
+      g.drawImage(img, 0, 0, img.width, height, 0, 0, 16, 16 * frames)
       const first = layers.length
       const all = []
       let kind = 0 // 0 solid, 1 with holes, 2 translucent
@@ -96,7 +103,7 @@ module.exports = async function buildBlocks (out, version) {
       if (frames > 1) anim[first] = Math.min(255, frames)
       return first
     })()
-    layerOf.set(name, promise)
+    layerOf.set(key, promise)
     return promise
   }
   // give invisible pixels the colour of their neighbours, or distant plants get a dark rim
@@ -114,7 +121,7 @@ module.exports = async function buildBlocks (out, version) {
       }
     }
   }
-  layers.push({ pixels: Buffer.alloc(1024, 255), kind: 0 }) // 0: plain white, for missing textures
+  layers.push({ pixels: checkerPixels(16), kind: 0 }) // 0: for missing textures
 
   // ---- models ----
   const resolved = new Map()
@@ -122,8 +129,14 @@ module.exports = async function buildBlocks (out, version) {
     name = short(name)
     if (resolved.has(name)) return resolved.get(name)
     const model = models[name] ?? {}
-    const parent = model.parent ? resolve(model.parent) : { textures: {}, elements: null }
-    const result = { textures: { ...parent.textures, ...model.textures }, elements: model.elements ?? parent.elements }
+    resolved.set(name, { textures: {}, elements: null, missing: true }) // a model that is its own parent
+    const parent = model.parent ? resolve(model.parent) : { textures: {}, elements: null, missing: !models[name] && !name.startsWith('builtin/') }
+    const result = {
+      textures: { ...parent.textures, ...model.textures },
+      elements: model.elements ?? parent.elements,
+      missing: parent.missing && !model.elements,
+      custom: parent.custom || !!(model.loader ?? model['fabric:type']) // a format of its own
+    }
     resolved.set(name, result)
     return result
   }
@@ -137,6 +150,42 @@ module.exports = async function buildBlocks (out, version) {
     return null
   }
 
+  // boxes with one texture on all sides, the checker without one
+  const CUBE = [[0, 0, 0, 1, 1, 1]]
+  const boxModels = new Map()
+  function boxModel (boxes, texture = '#missing') {
+    const key = `${texture} ${JSON.stringify(boxes)}`
+    if (!boxModels.has(key)) {
+      const faces = Object.fromEntries(Object.entries(DIRS).map(([side, dir]) => [side, { texture, ...(boxes === CUBE && { cullface: side }) }]))
+      boxModels.set(key, { textures: {}, elements: boxes.map((b) => ({ from: b.slice(0, 3).map((v) => v * 16), to: b.slice(3).map((v) => v * 16), faces })) })
+    }
+    return { model: boxModels.get(key) }
+  }
+
+  // What to show for a block of a mod without anything to draw. `applies`: the models its block
+  // state names. Null if there really is nothing: the game does not draw it either.
+  function standIn (block, stateId, applies) {
+    const named = applies.filter((a) => typeof a.model === 'string').map((a) => resolve(a.model))
+    const custom = named.length < applies.length || named.some((m) => m.custom)
+    if (!applies.length || named.some((m) => m.missing)) {
+      note('models', block.name)
+      return boxModel(CUBE)
+    }
+    // Drawn by the mod's own code, or in a format only the mod knows: its collision boxes in the
+    // colour of its breaking particles.
+    if (!block.mod.entity && !block.mod.fluid && !custom) return null
+    const textures = named.find((m) => Object.keys(m.textures).length)?.textures ?? {}
+    const texture = textureName(textures, '#particle') ?? textureName(textures, `#${Object.keys(textures)[0]}`) ?? mods.textureLike(block.name)
+    const shapes = [mcData.blockCollisionShapes.blocks[block.name]].flat()
+    const boxes = block.mod.fluid ? [[0, 0, 0, 1, 0.875, 1]] : mcData.blockCollisionShapes.shapes[shapes[stateId - block.minStateId] ?? shapes[0]]
+    if (!boxes?.length) {
+      note('hidden', block.name)
+      return null
+    }
+    note(custom ? 'custom' : 'boxes', block.name)
+    return boxModel(boxes, texture ?? undefined)
+  }
+
   // quads of one model, turned as the block state says
   async function quads ({ model, x = 0, y = 0, uvlock }, tint) {
     const { textures, elements } = typeof model === 'string' ? resolve(model) : model
@@ -145,7 +194,6 @@ module.exports = async function buildBlocks (out, version) {
       const { from, to, rotation } = element
       for (const [side, face] of Object.entries(element.faces)) {
         const name = textureName(textures, face.texture)
-        if (!name) continue
         let dir = DIRS[side]
         const uv = face.uv ?? [UV_AT[dir](from[0], to[1], dir === UP ? from[2] : dir === DOWN ? to[2] : from[2]), UV_AT[dir](to[0], from[1], dir === UP ? to[2] : from[2])]
         let uvs
@@ -157,9 +205,12 @@ module.exports = async function buildBlocks (out, version) {
         if (uvs) uvs = uvs.map((_, i) => uvs[(i + (face.rotation ?? 0) / 90) % 4])
         else uvs = points.map((p) => UV_AT[dir](...p))
         if (rotation) {
-          const axis = 'xyz'.indexOf(rotation.axis)
-          const scale = rotation.rescale ? 1 / Math.cos(rotation.angle * Math.PI / 180) : 0
-          points = points.map((p) => turn(p, axis, rotation.angle, rotation.origin, scale))
+          // around one axis, or newer models: around all three
+          const turns = rotation.axis ? [[rotation.axis, rotation.angle]] : ['x', 'y', 'z'].filter((a) => rotation[a]).map((a) => [a, rotation[a]])
+          for (const [axis, angle] of turns) {
+            const scale = rotation.rescale ? 1 / Math.cos(angle * Math.PI / 180) : 0
+            points = points.map((p) => turn(p, 'xyz'.indexOf(axis), angle, rotation.origin ?? [8, 8, 8], scale))
+          }
         }
         if (x) points = points.map((p) => turn(p, 0, -x, [8, 8, 8]))
         if (y) points = points.map((p) => turn(p, 1, -y, [8, 8, 8]))
@@ -168,7 +219,10 @@ module.exports = async function buildBlocks (out, version) {
         if (uvlock && (x || y)) uvs = points.map((p) => UV_AT[dir](...p))
         const cull = face.cullface ? turnDir(DIRS[face.cullface], x, y) : -1
         const tinted = face.tintindex !== undefined ? tint : null
-        const index = await layer(name)
+        const sheet = name?.includes(':') && await source.image(name)
+        const part = sheet && mods.part(sheet, name, uvs)
+        if (part) uvs = part.uvs
+        const index = name ? await layer(name, part) : 0
         list.push([
           cull, dir, tinted?.type ?? 0, tinted?.color ?? 0xffffff, index, element.shade === false ? 0 : 1,
           ...points.flat().map((v) => Math.round(v * 4)), // 1/64 of a block
@@ -200,8 +254,8 @@ module.exports = async function buildBlocks (out, version) {
       skinOf.set(name, (async () => {
         const img = await source.image(name)
         if (!img) {
-          missing.add(name)
-          return null
+          note('textures', name)
+          return { index: skins.push(checkerPixels(64)) - 1, scale: 1, size: 1 }
         }
         const canvas = createCanvas(64, 64)
         const g = canvas.getContext('2d')
@@ -217,19 +271,23 @@ module.exports = async function buildBlocks (out, version) {
     return skinOf.get(name)
   }
 
+  // the direction a face looks to most
+  function facing (points) {
+    const edge = (p, q) => p.map((v, n) => v - q[n])
+    const [e1, e2] = [edge(points[1], points[0]), edge(points[2], points[0])]
+    const normal = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+    const length = Math.hypot(...normal) || 1
+    return nearest(normal.map((v) => v / length))
+  }
+
   async function entityQuads ({ faces, turn: angle = 0, tip = 0 }) {
     const list = []
     for (const face of faces) {
       const look = await skin(face.texture)
-      if (!look) continue
       let points = face.points
       if (tip) points = points.map((p) => turn(p, 0, tip, [8, 8, 8]))
       if (angle) points = points.map((p) => turn(p, 1, -angle, [8, 8, 8]))
-      const edge = (p, q) => p.map((v, n) => v - q[n])
-      const [e1, e2] = [edge(points[1], points[0]), edge(points[2], points[0])]
-      const normal = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
-      const length = Math.hypot(...normal) || 1
-      const dir = nearest(normal.map((v) => v / length))
+      const dir = facing(points)
       // skin layers have negative numbers
       list.push([
         -1, dir, face.color === undefined ? 0 : 4, face.color ?? 0xffffff, -look.index - 1, 1,
@@ -238,6 +296,30 @@ module.exports = async function buildBlocks (out, version) {
       ])
     }
     return list
+  }
+
+  // Faces as the game draws them, see looks.js. Pictures of blocks and items are 16 pixels wide or cut
+  // to it, all others are skins.
+  async function lookQuads (faces) {
+    const list = []
+    const skinned = []
+    for (const { texture, cull, color, points, uvs } of faces) {
+      const name = short(texture)
+      const sheet = await source.image(/^(block|item)\/|:/.test(name) || !name.includes('/') ? `blocks/${name}` : name)
+      if (/(^|:)entity\//.test(name) && sheet) {
+        const wide = Math.min(1, 64 / sheet.width)
+        skinned.push({ texture: name, color, points, uv: uvs.map(([u, v]) => [u / 16 * sheet.width * wide, v / 16 * sheet.height * wide]) })
+        continue
+      }
+      const part = sheet && mods.part(sheet, name, uvs)
+      const index = await layer(name, part)
+      list.push([
+        cull, facing(points), color === undefined ? 0 : 4, color ?? 0xffffff, index, 1,
+        ...points.flat().map((v) => Math.round(v * 4)),
+        ...(part?.uvs ?? uvs).flat().map((v) => Math.round(v * 16))
+      ])
+    }
+    return [...list, ...await entityQuads({ faces: skinned })].map((q) => intern(quadTable, quadIds, q))
   }
 
   function tintOf (name, props) {
@@ -334,27 +416,63 @@ module.exports = async function buildBlocks (out, version) {
   const waterLayer = await layer('water_still')
   const lavaLayer = await layer('lava_still')
 
+  // the models a block state names, [] if there is no such state
+  function appliesOf (definition, props) {
+    if (definition?.multipart) return definition.multipart.filter((p) => matches(p.when, props)).map((p) => [].concat(p.apply)[0])
+    return [].concat(Object.entries(definition?.variants ?? {}).find(([key]) => variantFits(key, props))?.[1] ?? []).slice(0, 4)
+  }
+  // what is drawn for a state: lists of quads, one of them is picked by position
+  async function choicesOf (block, definition, stateId, props) {
+    const { name } = block
+    const tint = tintOf(name, props)
+    const choices = []
+    const look = block.mod && looks.block(name, stateId - block.minStateId)
+    const applies = block.mod && appliesOf(definition, props)
+    const special = block.mod ? null : blockEntity(name, props)
+    const drawn = special ? (await entityQuads(special)).map((q) => intern(quadTable, quadIds, q)) : null
+    if (drawn && !special.keep) choices.push(drawn)
+    else if (look?.faces) choices.push(await lookQuads(look.faces))
+    else if (definition?.variants) {
+      const entry = Object.entries(definition.variants).find(([key]) => variantFits(key, props))?.[1]
+      for (const apply of [].concat(entry ?? []).slice(0, 4)) if (typeof apply.model === 'string') choices.push(await quadsCached(apply, tint))
+    } else if (definition?.multipart) {
+      const list = []
+      for (const part of definition.multipart) {
+        const [apply] = [].concat(part.apply)
+        if (typeof apply.model === 'string' && matches(part.when, props)) list.push(...await quadsCached(apply, tint))
+      }
+      choices.push(list)
+    }
+    const more = look ? await lookQuads(look.drawn) : []
+    if (more.length) choices.splice(0, choices.length, ...(choices.length ? choices : [[]]).map((list) => [...list, ...more]))
+    // the game itself draws nothing for some states: only guess where it was not asked
+    if (block.mod && !look?.faces && !choices.some((list) => list.length)) {
+      // a part that is only there in some states is no missing model
+      const boxes = definition?.multipart && !applies.length ? null : standIn(block, stateId, applies)
+      if (boxes) choices.splice(0, choices.length, await quadsCached(boxes, tint))
+    }
+    if (drawn && special.keep) choices.forEach((list, n) => { choices[n] = [...list, ...drawn] })
+    return choices
+  }
+
+  if (mcData.blocksArray.at(-1).maxStateId > 65535) console.log(`Too many block states (${mcData.blocksArray.at(-1).maxStateId}): what is above 65535 is shown as unknown`)
+  const broken = new Set()
   for (const block of mcData.blocksArray) {
     const { name } = block
     const definition = states[name]
     for (let stateId = block.minStateId; stateId <= block.maxStateId; stateId++) {
       const props = propsOf(block, stateId)
-      const tint = tintOf(name, props)
-      const choices = [] // alternatives, one of them is picked by position
-      const special = blockEntity(name, props)
-      const drawn = special ? (await entityQuads(special)).map((q) => intern(quadTable, quadIds, q)) : null
-      if (drawn && !special.keep) choices.push(drawn)
-      else if (definition?.variants) {
-        const entry = Object.entries(definition.variants).find(([key]) => variantFits(key, props))?.[1]
-        for (const apply of [].concat(entry ?? []).slice(0, 4)) choices.push(await quadsCached(apply, tint))
-      } else if (definition?.multipart) {
-        const list = []
-        for (const part of definition.multipart) {
-          if (matches(part.when, props)) list.push(...await quadsCached([].concat(part.apply)[0], tint))
-        }
-        choices.push(list)
+      let choices
+      try {
+        choices = await choicesOf(block, definition, stateId, props)
+      } catch (err) {
+        // one odd file of one mod does not cost all others their pictures
+        if (!block.mod) throw err
+        if (!broken.has(name)) console.log(`${name}: ${err.message}`)
+        broken.add(name)
+        note('models', name)
+        choices = [await quadsCached(boxModel(CUBE), null)]
       }
-      if (drawn && special.keep) choices.forEach((list, n) => { choices[n] = [...list, ...drawn] })
 
       let flags = 0
       let level = 0
@@ -384,14 +502,21 @@ module.exports = async function buildBlocks (out, version) {
   // ---- chests and shulker boxes with their lid open: states of their own, after the real ones ----
   const open = {}
   for (const block of mcData.blocksArray) {
-    if (!/chest$|shulker_box$/.test(block.name)) continue
+    if (block.mod || !/chest$|shulker_box$/.test(block.name)) continue
     for (let stateId = block.minStateId; stateId <= block.maxStateId; stateId++) {
-      const drawn = (await entityQuads(blockEntity(block.name, propsOf(block, stateId), true))).map((q) => intern(quadTable, quadIds, q))
+      const props = propsOf(block, stateId)
+      const special = blockEntity(block.name, props, true)
+      if (!special) continue
+      const drawn = (await entityQuads(special)).map((q) => intern(quadTable, quadIds, q))
       const flags = modelTable[variantTable[byState[stateId]][0]][0]
       const model = intern(modelTable, modelIds, [flags & ~(OPAQUE | SOLID), 0, 0, drawn, 0])
       open[stateId] = byState.push(intern(variantTable, variantIds, [model])) - 1
     }
   }
+
+  // what the pages show for a block they know nothing about: the last one, see mesher.js
+  const cube = await quadsCached(boxModel(CUBE), null)
+  const unknown = byState.push(intern(variantTable, variantIds, [intern(modelTable, modelIds, [OPAQUE | SOLID | BODY, 0, 0, cube, coverOf(cube)])])) - 1
 
   // ---- biome colours ----
   const colormap = async (name) => {
@@ -426,14 +551,18 @@ module.exports = async function buildBlocks (out, version) {
   fs.mkdirSync(out, { recursive: true })
   fs.writeFileSync(path.join(out, 'blocks.bin'), zlib.deflateSync(JSON.stringify({
     layers: layers.length, anim, water: waterLayer, lava: lavaLayer, biomes, quads: quadTable, models: modelTable, variants: variantTable, states: byState,
-    kinds: layers.map((l) => l.kind), masks: maskTable, open
+    kinds: layers.map((l) => l.kind), masks: maskTable, open, unknown
   }), { level: 9 }))
   fs.rmSync(path.join(out, 'blocks.json'), { force: true })
+  // Where the states of the mods' blocks are in here. The server gives them other numbers at every
+  // start, see server/world.js.
+  const added = mcData.blocksArray.filter((b) => b.mod)
+  await mods.windows(out, Object.fromEntries(added.map((b) => [b.name, [b.minStateId, b.maxStateId - b.minStateId + 1]])))
+  if (added.length) console.log(`${added.length} blocks of mods`)
   // the state each block is shown in when it is held
   fs.writeFileSync(path.join(out, 'states.json'), JSON.stringify(Object.fromEntries(mcData.blocksArray.map((b) => [b.name, b.defaultState]))))
   fs.writeFileSync(path.join(out, 'blocks-info.json'), JSON.stringify({ layers: layers.length, skins: skins.length, portal }))
   fs.writeFileSync(path.join(out, 'skins.bin'), zlib.deflateSync(Buffer.concat(skins), { level: 9 }))
   fs.writeFileSync(path.join(out, 'atlas.bin'), zlib.deflateSync(Buffer.concat(layers.map((l) => l.pixels)), { level: 9 }))
-  if (missing.size) console.log('Missing textures:', [...missing].join(' '))
   console.log(`${byState.length} block states, ${modelTable.length} models, ${quadTable.length} quads, ${layers.length} texture layers, ${skins.length} skins`)
 }
