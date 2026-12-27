@@ -8,7 +8,7 @@ Two pages, one server program:
 | Test arena (testmc.baltraz.dev) | `node web-viewer/server/index.js arena` | 3001 | 3011 |
 
 ```
-bot process (publish.js) --TCP, localhost--> server.js --HTTP + WebSocket--> browser
+bot process (publish.js) --TCP, localhost--> server/index.js --HTTP + WebSocket--> browser
 ```
 
 It is one way only: nothing is read back by a bot. The one thing the server takes from a browser is
@@ -35,8 +35,8 @@ and models (needs the `minecraft-assets` package, and git access to Mojang's `be
 for the mob models). Item models, their display transforms and the textures of held things come
 from the official client jar of the version in `config.json`, downloaded from Mojang once into
 `.cache/`. The default player skins, boat, sky and weather textures are copied from that jar into
-`dist/assets/game` (`build/extras.js`). `node web-viewer/build/index.js --assets` generates everything again, for example after a
-Minecraft update or a change to `build/blocks.js` or `client/flags.js` (plain `npm run build` keeps the existing assets). `npm run check:viewer` lists block states and entity types without a model or
+`dist/assets/game` (`build/steps/extras.js`). `node web-viewer/build/index.js --assets` generates everything again, for example after a
+Minecraft update or a change to `build/steps/blocks.js` or `block-flags.js` (plain `npm run build` keeps the existing assets). `npm run check:viewer` lists block states and entity types without a model or
 texture.
 
 ## Controls
@@ -69,7 +69,7 @@ URL parameters for measurements: `cull=0`, `greedy=0`, `frustum=0`, `occlusion=0
   (`brief()` in `bot/brain/commentary.js`); a part it does not report is left out. Phones show less.
   Pinned, the box stays while the interface is hidden.
 - **Stats**: a chart of the stage reached by each of the last 20 ended runs.
-- **Cinematic camera** (`client/cinematic.js`): never inside a block and never without sight of the
+- **Cinematic camera** (`client/scene/cinematic.js`): never inside a block and never without sight of the
   bot; where a shot does not fit, it moves in or picks another angle. `node web-viewer/test/cinematic.js`
   checks this in made-up worlds.
 - **Death replay**: the server keeps the last 20 s of what the viewer needs (`server/replay.js`) and
@@ -81,7 +81,7 @@ URL parameters for measurements: `cull=0`, `greedy=0`, `frustum=0`, `occlusion=0
 
 A busy bot's physics ticks do not keep pace with the wall clock: it drops some and delivers others in
 bunches after pauses of up to half a second. The page therefore runs its own clock over the ticks
-(`client/track.js`), 150 ms behind the newest report, and up to 600 ms while reports come unevenly.
+(`client/scene/track.js`), 150 ms behind the newest report, and up to 600 ms while reports come unevenly.
 The camera follows jumps and falls exactly and only eases steps; the free camera stays level while the
 bot hops.
 
@@ -108,19 +108,19 @@ old 64×32 layout, it is one of the game's default skins, chosen by UUID as the 
 
 | File | Purpose |
 |---|---|
-| `publish.js`, `protocol.js` | The part that runs inside the bot |
-| `server.js`, `server/` | The viewer server: chunks and light, records, skins, dashboard data |
-| `client/` | Browser code; `worker.js` and `mesher.js` build geometry off the main thread |
-| `build.js`, `build/` | Textures, block, mob and item models, page bundles |
-| `client/items.js`, `client/hands.js` | Held, worn and dropped items; the first person hands |
-| `client/camera.js`, `client/cinematic.js` | The free and the cinematic camera |
-| `client/replay.js`, `server/replay.js` | Playing and recording the last 20 s before a death |
-| `client/hanging.js`, `client/signs.js`, `client/maps.js` | Item frames and paintings, sign text and banner patterns, map pictures |
-| `client/boats.js`, `client/skins.js`, `client/sky.js` | Boats, player skins, sun, moon, stars, clouds, rain and snow |
+| `index.js`, `publish.js`, `protocol.js` | The part that runs inside the bot |
+| `server/` | The viewer server: chunks and light, records, skins, dashboard data |
+| `client/` | Browser code; `terrain/worker.js` and `terrain/mesher.js` build geometry off the main thread |
+| `build/` | Textures, block, mob and item models, page bundles |
+| `client/entities/items.js`, `client/entities/hands.js` | Held, worn and dropped items; the first person hands |
+| `client/scene/camera.js`, `client/scene/cinematic.js` | The free and the cinematic camera |
+| `client/scene/replay.js`, `server/replay.js` | Playing and recording the last 20 s before a death |
+| `client/entities/hanging.js`, `client/terrain/signs.js`, `client/entities/maps.js` | Item frames and paintings, sign text and banner patterns, map pictures |
+| `client/entities/boats.js`, `client/entities/skins.js`, `client/scene/sky.js` | Boats, player skins, sun, moon, stars, clouds, rain and snow |
 | `client/ui/window.js` | The chest, crafting table or villager window the bot has open |
 | `public/` | HTML, CSS, fonts |
-| `arena/console.js` | Sends commands to the test server |
-| `test/check.js`, `test/cinematic.js` | Coverage check for blocks and entities; cinematic camera check |
+| `dev/server-console.js` | Sends commands to the test server |
+| `build/check.js`, `test/cinematic.js` | Coverage check for blocks and entities; cinematic camera check |
 
 ## Limits
 

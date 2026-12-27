@@ -33,7 +33,7 @@ const when = (time) => new Date(time).toLocaleString('en-GB', { day: '2-digit', 
 
 const DIMENSIONS = { overworld: 'Overworld', the_nether: 'Nether', nether: 'Nether', the_end: 'The End', end: 'The End', o: 'Overworld', n: 'Nether', e: 'The End' }
 
-// ---- item pictures: all on one sheet (build/icons.js), so nothing is loaded per slot ----
+// ---- item pictures: all on one sheet (build/steps/icons.js), so nothing is loaded per slot ----
 let sheet = null
 const waiting = new Set() // slots filled before there was a sheet
 async function loadSheet (stamp) {

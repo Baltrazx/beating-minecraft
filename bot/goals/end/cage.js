@@ -132,7 +132,7 @@ async function lower (ctx) {
   return true
 }
 
-// Down from the column in one go: off its side, mlg.js pours the water under the bot and takes it
+// Down from the column in one go: off its side, water-bucket.js pours the water under the bot and takes it
 // back. False if there is no bucket or no place to jump to.
 async function jumpDown (ctx, side, ground) {
   const { bot } = ctx

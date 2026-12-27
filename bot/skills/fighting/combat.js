@@ -51,7 +51,7 @@ const fusing = (e) => e.name === 'creeper' && (e.metadata?.[16] === 1 || e.metad
 function dangerRange (ctx, e) {
   if (e.name === 'creeper') return 8
   if (ARCHERS.has(e.name)) return 16
-  return 8 // as far out as the night watch looks, see survival.js
+  return 8 // as far out as the night watch looks, see reflexes.js
 }
 
 // Hostile mobs that can get at the bot, the most urgent first.

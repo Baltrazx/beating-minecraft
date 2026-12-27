@@ -12,7 +12,7 @@ class Movements {
     this.dontCreateFlow = true
     this.allow1by1towers = true
     this.allowSprinting = true
-    this.speedBridge = true // bridging without sneaking all the way where a fall is harmless; 'always' also over drops and lava (see speedbridge.js)
+    this.speedBridge = true // bridging without sneaking all the way where a fall is harmless; 'always' also over drops and lava (see speed-bridge.js)
     this.allowParkour = true
     this.maxDropDown = 3 // four blocks already hurt
     this.scafoldingBlocks = []

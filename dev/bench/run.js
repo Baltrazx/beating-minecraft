@@ -56,7 +56,7 @@ function join (finder, name = finder === 'old' ? 'PathOld' : 'PathNew') {
     const bot = mineflayer.createBot({ host: HOST, port: PORT, username: name, version: '26.1', auth: 'offline' })
     if (finder === 'old') {
       bot.loadPlugin(oldPlugin)
-      // as bot.js sets the library up
+      // as session.js sets the library up
       bot.once('inject_allowed', () => process.nextTick(() => {
         keepSwimming(bot)
         sprintJump(bot)

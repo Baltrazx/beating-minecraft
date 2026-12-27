@@ -2,7 +2,7 @@
 
 Lets the bot, the pathfinder and the viewer work with the blocks, items and windows of a modded
 server, without code for single mods. Works with Fabric; how it does it, what was tried and what
-does not work is in `PLAN.md`.
+does not work is in `docs/plan-mods.md`.
 
 A folder of this project, like `pathfinder/`, not a package. It reads no settings of its own:
 whoever uses it says where the server's folder is.
@@ -108,8 +108,8 @@ The game's own crafting is not in there, `bot.craft` does that; only special kin
 
 ## Another mod loader
 
-`fabric.js` holds all that is about Fabric in the connection: `{ handshake, channels, opened }`.
-NeoForge would be a file next to it, listed in `LOADERS` in `plugin.js` and named by `loader` in
+`connection/fabric.js` holds all that is about Fabric in the connection: `{ handshake, channels, opened }`.
+NeoForge would be a file next to it, listed in `LOADERS` in `connection/plugin.js` and named by `loader` in
 `mod-data.json`, plus an entry class next to `FabricEntry.java` in the companion.
 
 ## How things look
@@ -168,15 +168,15 @@ an answer is checked, texts are short plain words.
 | --- | --- |
 | `index.js` | The calls above |
 | `registry.js` | Writes blocks, items, entities and recipes into minecraft-data |
-| `plugin.js` | `bot.mods`: windows and packets |
-| `fabric.js` | The handshake of a Fabric client |
-| `make.js`, `slots.js` | `bot.mods.make`, and which slot is for what |
-| `byhand.js` | Devices without a window |
+| `connection/plugin.js` | `bot.mods`: windows and packets |
+| `connection/fabric.js` | The handshake of a Fabric client |
+| `making/make.js`, `making/slots.js` | `bot.mods.make`, and which slot is for what |
+| `making/by-hand.js` | Devices without a window |
 | `describe.js` | An open window in the form the pages show |
-| `buffer.js` | The basic types in packets of mods |
+| `connection/packet-buffer.js` | The basic types in packets of mods |
 | `client-scraping/` | Asks the real client how things look |
 | `refine/`, `refined/` | Asks Claude what the slots of a window mean, and its answers |
 | `companion/` | The server mod that writes `mod-data.json` and describes windows |
-| `server.sh` | The small test server, only reachable from this machine |
-| `test/offline.js`, `test/refine.js`, `test/client-scraping.js` | Need no server, no Claude and no docker |
-| `test/live.js`, `test/types.js` | Need the test server. The second tries one recipe of every type of any mod: `MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]` |
+| `dev/modded-server.sh` | The small test server, only reachable from this machine |
+| `test/made-up-mod.js`, `test/refine.js`, `test/client-scraping.js` | Need no server, no Claude and no docker |
+| `dev/waystones.js`, `dev/mod-recipes.js` | Need the test server. The second tries one recipe of every type of any mod: `MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]` |

@@ -1,4 +1,4 @@
-// The mobs of mods, in the form of mobs.json: their shapes as the game has them (looks.js) and their
+// The mobs of mods, in the form of mobs.json: their shapes as the game has them (mod-looks.js) and their
 // pictures out of the jars.
 const fs = require('fs')
 const path = require('path')
@@ -15,7 +15,7 @@ const number = (n, limit = 4096) => {
 }
 const deg = (r) => number(r * 180 / Math.PI)
 
-// The names the walk of client/models.js moves. Mods call a leg right_leg, rightLeg, legRightFront...
+// The names the walk of client/entities/models.js moves. Mods call a leg right_leg, rightLeg, legRightFront...
 function limb (name) {
   const words = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[_ -]+/)
   const has = (...any) => any.some((w) => words.includes(w))
@@ -30,7 +30,7 @@ function limb (name) {
   return words.length === 1 ? 'head' : null
 }
 
-// Texture ends of a side: from the corners of client/models.js, x y z of a corner -> which end.
+// Texture ends of a side: from the corners of client/entities/models.js, x y z of a corner -> which end.
 const SIDES = {
   up: [1, 1, ([x, , z]) => [x, 1 - z]],
   down: [1, 0, ([x, , z]) => [1 - x, 1 - z]],

@@ -1,4 +1,4 @@
-// Mods for the bot, the pathfinder and the viewer. See README.md, and PLAN.md for how it works.
+// Mods for the bot, the pathfinder and the viewer. See README.md, and docs/plan-mods.md for how it works.
 //
 // The library reads no settings: whoever uses it says where the modded server's folder is, with
 // mod-data.json (written there by the companion mod) and mods/*.jar.
@@ -55,7 +55,7 @@ function adapterOf (type) {
   return adapters.get(namespace)?.[window]
 }
 
-// ---- recipes that are not made in a window: type -> async (bot, job), see byhand.js ----
+// ---- recipes that are not made in a window: type -> async (bot, job), see by-hand.js ----
 const byHand = (...args) => require('./making/by-hand').byHand(...args)
 const makers = new Map([['farmersdelight:cutting', byHand], ['minecraft:campfire_cooking', byHand]])
 const registerMaker = (type, make) => makers.set(type, make)

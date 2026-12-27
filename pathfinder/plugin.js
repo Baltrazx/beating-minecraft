@@ -87,7 +87,7 @@ function plugin (bot) {
   }
   const executor = new Executor(bot, host)
 
-  // --- what goes wrong is kept for later (record.js) ---
+  // --- what goes wrong is kept for later (recorder.js) ---
 
   const recorder = createRecorder(grid, { version: bot.version })
   let setOff = null // where the walk towards this goal started
@@ -319,7 +319,7 @@ function plugin (bot) {
       return fail(`Took to long to decide path to goal! ${result.reason}`, result)
     }
 
-    // the drop is carried out by skills/drops.js, which compares it with positions
+    // the drop is carried out by skills/moving/water-drops.js, which compares it with positions
     for (const s of result.steps) if (s.drop) s.drop.cell = new Vec3(...s.drop.cell)
     partial = result.status === 'partial'
     // A continuation ends at the same place until the server has sent more chunks, so only
@@ -711,7 +711,7 @@ function plugin (bot) {
     metrics,
     executor,
     grid,
-    // for those who see a walk go wrong from outside: keeps it for later (record.js)
+    // for those who see a walk go wrong from outside: keeps it for later (recorder.js)
     report: (kind, detail) => record(kind, detail),
     // for the viewer: what is still ahead, as points in the middle of the blocks, starting at the bot.
     // Steps already walked, or skipped by walking straight to a later one, are not part of it.

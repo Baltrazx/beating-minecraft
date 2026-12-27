@@ -38,7 +38,7 @@ const NEIGHBOURS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0,
 // of any place; chunks further apart than that are never loaded together.
 const cellKey = (x, y, z) => ((x & 1023) << 19) | ((z & 1023) << 9) | ((y + 64) & 511)
 
-// planned water-bucket drops, the same limits as skills/drops.js
+// planned water-bucket drops, the same limits as skills/moving/water-drops.js
 const MLG_MIN = 5
 const MLG_MAX = 40
 const MLG_COST = 85 // getting the bucket out, falling and scooping takes about three seconds

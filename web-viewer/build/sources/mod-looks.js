@@ -71,7 +71,7 @@ function item (name) {
   return { display, faces: shape(one.shape) }
 }
 
-// { draw: 'nothing' | 'item' } or { texture, scale, root }: root is checked by modmobs.js
+// { draw: 'nothing' | 'item' } or { texture, scale, root }: root is checked by mod-mobs.js
 const mob = (name) => load().mobs[name] ?? null
 
 module.exports = { block, item, mob, texture }

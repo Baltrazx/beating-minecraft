@@ -1,4 +1,4 @@
-// Mob and player models from the Bedrock geometry format (see build/mobs.js), and their walking.
+// Mob and player models from the Bedrock geometry format (see build/steps/mobs.js), and their walking.
 const THREE = require('three')
 
 // corners of each face: x, y, z, then which end of the texture rectangle (u, v)

@@ -20,7 +20,7 @@ if (!goal) {
 const bot = mineflayer.createBot({ host: config.host, port: config.port, username: config.username, version: config.version, auth: config.auth })
 const ownPath = require('../pathfinder/plugin')
 bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
-// the same additions to the bot as in bot.js
+// the same additions to the bot as in session.js
 bot.loadPlugin(require('../bot/fixes/sight'))
 bot.loadPlugin(require('../bot/skills/fighting/combat').armed)
 require('../bot/skills/moving/boat').trackVehicle(bot)

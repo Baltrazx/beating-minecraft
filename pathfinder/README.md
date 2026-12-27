@@ -7,19 +7,20 @@ events the skills use. It is the default; `PATHFINDER=old` goes back to the libr
 
 | File | What it does |
 | --- | --- |
-| `knowledge.js`, `blocks.js` | Every block of the game by kind, and per block state its geometry from the collision boxes |
-| `grid.js` | A copy of the loaded world in shared memory |
-| `worker.js`, `search.js` | A* in a worker thread, so planning costs no physics ticks |
-| `pages.js` | What the search keeps in typed arrays: the cells it has looked at, the places reached and their queue |
-| `warmup.js` | A few searches on a made-up world in a new worker, so that the first real one runs compiled code |
+| `world/block-kinds.js`, `world/blocks.js` | Every block of the game by kind, and per block state its geometry from the collision boxes |
+| `world/grid.js` | A copy of the loaded world in shared memory |
+| `search/worker.js`, `search/search.js` | A* in a worker thread, so planning costs no physics ticks |
+| `search/pages.js` | What the search keeps in typed arrays: the cells it has looked at, the places reached and their queue |
+| `search/warmup.js` | A few searches on a made-up world in a new worker, so that the first real one runs compiled code |
 | `goals.js`, `movements.js` | The goals and settings the skills use |
-| `executor.js`, `walk.js` | Carries a path out tick by tick |
-| `swim.js` | Sprint-swimming, which mineflayer's physics does not have |
-| `jump.js` | Plays a jump through with the game's physics before it is taken |
-| `scaffolding.js` | Teaches mineflayer's physics scaffolding: walked into, climbed, sunk through, stood on |
-| `enclosed.js` | Is a goal shut in, or nowhere to stand on? Asked by the search so that it gives up early |
-| `record.js` | Flight recorder: terrain, goal and rules of a walk that went wrong |
-| `index.js` | The plugin |
+| `walking/executor.js`, `walking/straight-line.js` | Carries a path out tick by tick |
+| `physics/swim.js` | Sprint-swimming, which mineflayer's physics does not have |
+| `walking/jump.js` | Plays a jump through with the game's physics before it is taken |
+| `physics/scaffolding.js` | Teaches mineflayer's physics scaffolding: walked into, climbed, sunk through, stood on |
+| `walking/speed-bridge.js` | Fast bridging in a straight line, see below |
+| `search/enclosed.js` | Is a goal shut in, or nowhere to stand on? Asked by the search so that it gives up early |
+| `recorder.js` | Flight recorder: terrain, goal and rules of a walk that went wrong |
+| `index.js`, `plugin.js` | The entrance, and the plugin itself |
 
 ## Bridges
 
@@ -27,7 +28,7 @@ A bridge is planned as straight as the ends allow: a change of direction between
 costs extra (`TURN` in `search.js`), so a goal off to one side gets an L, not a staircase. A search
 that carries on from a partial path is told which way the bridge under way runs.
 
-`speedbridge.js` is the players' shift (ninja) bridge: backwards and to one side with the camera
+`speed-bridge.js` is the players' shift (ninja) bridge: backwards and to one side with the camera
 turned 45 degrees, sneaking only at the end of each block. Sneak is let go only for a tick after
 which the bot, with every key released, still rests on confirmed blocks. About twice as fast as the
 sneaking bridge (39 blocks in 18 s against 36 s, walk included). It stands at the very edge, so by
@@ -60,26 +61,26 @@ Every rule comes from a death or a stuck bot.
 | No diagonal past a corner, the server pulls the bot back | `search.js`, diagonals |
 | Never dig next to lava, or let water flow in | `costToBreak` |
 | Nothing dug under gravel or sand, or holding a stalactite | `costToBreak` |
-| Never dig containers, beds, spawners, portals; never undo a block just placed | `knowledge.js` (`noBreak`), `costToBreak` |
+| Never dig containers, beds, spawners, portals; never undo a block just placed | `block-kinds.js` (`noBreak`), `costToBreak` |
 | Ores are not dug with a tool that loses the drop, unless there is no other way | `costToBreak` |
 | Cactus, berries, fire, campfire, magma, powder snow, dripstone, lava are kept away from | block flags, `penalty`, `scorches` |
 | Drops of three at most, two at low health (set by the skills) | `maxDropDown` |
-| Planned water drops only when fit, onto a whole block, far from hostiles | `bucketDrop`, `skills/drops.js` |
+| Planned water drops only when fit, onto a whole block, far from hostiles | `bucketDrop`, `skills/moving/water-drops.js` |
 | Penalties for edges, lava, diving and danger spots | `penalty`, `zoneCost` |
 | Sneak while bridging; no sprint beside lava or a Nether edge | `executor.steer` |
 | A sprint jump is taken only if its simulation stays on the path, on harmless ground, and gets further than running | `jump.js`, `worthIt` |
 | A step is jumped with or without the sprint boost, or a tick later, so that the bot does not fly into its face | `jump.js`, `takeoff` |
 | Stop before a deep edge nobody meant to cross | `guardEdge` |
 | Hold against the current while digging, stay up if the block is not below | `executor.tick`, `dig` |
-| Caught in lava or fire with no path: make for the nearest safe footing | `index.js`, `escape` |
+| Caught in lava or fire with no path: make for the nearest safe footing | `plugin.js`, `escape` |
 | Slow down and do not sprint onto a step with a second drop behind it, or one that changes height beside something that hurts | `search.js`, `careful`, `executor.steer` |
-| Fire, lava or a bush that appears on the way, or under a straight line in hand: stop and plan again | `index.js`, `changed`, `checkLine` |
-| Lava that has only just arrived is still spreading: four blocks are kept from it for 8 s | `index.js`, `spreading` |
-| A gap jump in the air is finished, also when the goal is taken away | `index.js`, `halt`, `land` |
-| No search from mid-air (a correction, a shove): wait for ground, two seconds at most | `index.js`, `midAir` |
+| Fire, lava or a bush that appears on the way, or under a straight line in hand: stop and plan again | `plugin.js`, `changed`, `checkLine` |
+| Lava that has only just arrived is still spreading: four blocks are kept from it for 8 s | `plugin.js`, `spreading` |
+| A gap jump in the air is finished, also when the goal is taken away | `plugin.js`, `halt`, `land` |
+| No search from mid-air (a correction, a shove): wait for ground, two seconds at most | `plugin.js`, `midAir` |
 | Jumps round a corner only over gaps where a miss costs nothing | `search.js`, `cornerJump` |
 | Stuck means no next step reached; after four tries the goal fails with a reason | `watch`, `replan` |
-| No path is never reported as arrival | `index.js`, `fail` |
+| No path is never reported as arrival | `plugin.js`, `fail` |
 
 The cost of a way does not know food, mobs or light; those stay with the skills.
 
@@ -158,7 +159,7 @@ the test server and sets its difficulty to peaceful while it runs.
 - No jump of three blocks' gap without a block behind to run from: the physics finds no way to make it.
 - Corner jumps go level or one down, not up, and not over anything that would hurt.
 - A dug or climbed block the server takes back is only noticed where the skill checks for it
-  (`skills/scaffold.js` does).
+  (`skills/building/scaffold.js` does).
 
 - Sprint jumps are decided for one jump ahead; on short uneven steps a landing can still end right
   before the next step face, where momentum is lost. The bench counts these as `stalls`.

@@ -338,7 +338,7 @@ function watchDanger (ctx) {
     danger.active = false
   }
 
-  // thrown into the air by the dragon, or jumping down from a column: mlg.js pours the water.
+  // thrown into the air by the dragon, or jumping down from a column: water-bucket.js pours the water.
   // Nothing else may steer meanwhile.
   ctx.mlgInEnd = () => true
   const falling = () => {

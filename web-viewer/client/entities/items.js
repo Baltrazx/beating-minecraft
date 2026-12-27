@@ -1,5 +1,5 @@
 // Items in the world: lying on the ground, held in a hand, and armor on the player model. Shapes
-// and placing come from the game's own item models (build/itemmodels.js): an item is built in
+// and placing come from the game's own item models (build/steps/item-models.js): an item is built in
 // "item pixels", 16 to the block with the middle at the origin, and the model's display transform
 // for the situation puts it into a hand, onto the ground or onto a head.
 const THREE = require('three')

@@ -1,5 +1,5 @@
 // Planned water-bucket drops: the path search may jump off a cliff, pillar or ravine wall when
-// that beats walking, digging or climbing down. The catch itself is done by mlg.js, which pours
+// that beats walking, digging or climbing down. The catch itself is done by water-bucket.js, which pours
 // water under any long fall and walks off the edge (mlg.leap); here the drop is planned.
 const { Vec3 } = require('vec3')
 const Move = require('mineflayer-pathfinder/lib/move')
@@ -99,7 +99,7 @@ async function until (ctx, check, ms) {
   return check()
 }
 
-// mlg.js gives up on the water after a few tries; on a slow server one more gets it back.
+// water-bucket.js gives up on the water after a few tries; on a slow server one more gets it back.
 async function scoop (ctx) {
   const { bot } = ctx
   const water = bot.findBlock({ matching: (b) => b.name === 'water' && b.metadata === 0, maxDistance: 4 })

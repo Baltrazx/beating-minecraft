@@ -6,18 +6,7 @@ A fixed planner makes the decisions. Watch it at https://mc.baltraz.dev (view on
 
 ## Layout
 
-| Folder | Purpose |
-|---|---|
-| `bot/` | The bot itself; `index.js` starts it, `config.js` |
-| `bot/session.js` | Connection, automatic reconnect, death |
-| `bot/brain/` | Planner, memory (`data/state.json`), thought log |
-| `bot/skills/` | Abilities: moving, mining, crafting, smelting, eating, fighting, building |
-| `bot/goals/` | The stages in order |
-| `bot/scripts/` | Development helpers (`goal.js` runs a single stage) |
-| `web-viewer/` | Viewer server, public dashboard and test arena page (see `web-viewer/README.md`) |
-| `pathfinder/` | Own pathfinder, the default; `PATHFINDER=old` uses the library (see `pathfinder/README.md`) |
-| `deploy/` | systemd units and nginx sites |
-| `data/`, `dist/` | Bot memory and build output (not committed) |
+See `README.md` and, for where things belong, `CLAUDE.md`.
 
 **Principle:** Every stage has a check ("already done?", from inventory or memory) and an action.
 The planner always takes the first open stage, so after a death or restart it resumes at the

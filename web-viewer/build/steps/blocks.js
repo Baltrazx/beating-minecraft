@@ -233,7 +233,7 @@ module.exports = async function buildBlocks (out, version) {
     return list
   }
 
-  // ---- block entities: see blockentities.js ----
+  // ---- block entities: see block-entities.js ----
   // their skins are a second texture array of 64x64 layers, so a face can show any part of one
   const skins = []
   const skinOf = new Map()
@@ -298,7 +298,7 @@ module.exports = async function buildBlocks (out, version) {
     return list
   }
 
-  // Faces as the game draws them, see looks.js. Pictures of blocks and items are 16 pixels wide or cut
+  // Faces as the game draws them, see mod-looks.js. Pictures of blocks and items are 16 pixels wide or cut
   // to it, all others are skins.
   async function lookQuads (faces) {
     const list = []

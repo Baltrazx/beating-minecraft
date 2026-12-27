@@ -145,7 +145,7 @@ function start () {
       falling = true
       const at = ground.pos.floored()
       const below = [1, 2, 3, 4].map((n) => bot.blockAt(entity.position.offset(0, -n, 0))?.name)
-      // a water-bucket drop walks off the edge on purpose, without a pathfinder goal (drops.js)
+      // a water-bucket drop walks off the edge on purpose, without a pathfinder goal (water-drops.js)
       if (session.ctx?.dropping) log.add('info', `Planned water drop from ${at}`)
       else log.warn(`Fall: last on the ground at ${at} (goal ${ground.goal}, keys ${ground.keys.join('+') || 'none'}), now ${entity.position.floored()}, below ${below.join('/')}`)
     }

@@ -218,7 +218,7 @@ class GoalPlaceBlock extends GoalLookAtBlock {
   }
 }
 
-// away from the spots given, or far enough from where one started (skills/combat.js, flee)
+// away from the spots given, or far enough from where one started (skills/fighting/combat.js, flee)
 class GoalAway extends Goal {
   constructor (spots, start, distance) {
     super()

@@ -1,4 +1,4 @@
-// The facts about every block state: what kind it is (knowledge.js) and its geometry, computed
+// The facts about every block state: what kind it is (block-kinds.js) and its geometry, computed
 // from the collision boxes. Computed lazily, once per state; used by the search worker and by
 // the walking code on the main thread alike.
 const { KINDS, kindsOf, kindOfMod } = require('./block-kinds')

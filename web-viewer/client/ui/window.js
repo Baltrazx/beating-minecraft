@@ -42,7 +42,7 @@ const short = (n) => n < 10000 ? n : n < 1e7 ? `${Math.floor(n / 1000)}k` : `${M
 // a slot has room for six letters
 const BRIEF = { container: 'vessel', preview: 'shown', upgrade: 'extra' }
 
-// `picture`: [file, width, height, width of the window in it, { own, free }], see build/mods.js;
+// `picture`: [file, width, height, width of the window in it, { own, free }], see build/sources/mod-files.js;
 // `meaning`: what mods/refine knows about this window. Both may be missing.
 function panel ({ slots: items, stored = [] }, stamp, picture, meaning) {
   const px = (n) => `${n * SCALE}px`

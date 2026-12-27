@@ -248,7 +248,7 @@ class Executor {
     const { bot } = this
     const { entity } = bot
     if (step.drop) {
-      // the planned water drop is carried out by whoever watches for it (skills/move.js)
+      // the planned water drop is carried out by whoever watches for it (skills/moving/move.js)
       this.set({ sneak: false })
       if (++this.since > 100) this.host.replan('water drop not taken', step)
       return true

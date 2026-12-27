@@ -1,5 +1,5 @@
 // The writing on signs and the patterns of banners. The boards and cloths themselves are part of
-// the terrain (build/blockentities.js); this lays a picture on top of them.
+// the terrain (build/steps/block-entities.js); this lays a picture on top of them.
 const THREE = require('three')
 
 const DYES = {
