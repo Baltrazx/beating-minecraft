@@ -11,7 +11,7 @@ bot/                 the bot itself
   start.js           the live bot: connects, reconnects. session.js is one connection
   context.js         puts a bot together (also for the tools in dev/)
   brain/             what to do next: planner, danger, stall detection, comments
-  goals/             one file or folder per stage: overworld, nether, archery, end/
+  goals/             one file or folder per stage: overworld, nether/, archery, end/
   skills/            what a goal is made of: building, crafting, fighting, gathering, moving, surviving
   records/           what is written down: memory, log, history, stats, containers
   fixes/             corrections of mineflayer
@@ -57,8 +57,13 @@ new ones:
   programs.
 
 `mods.install()` and `DATA_DIR` have to be set before anything reads minecraft-data or the memory.
-That is why `bot/index.js` loads its parts only when asked. Many files in `bot/` require each other
-in a circle: use what another file exports inside functions, not while loading.
+That is why `bot/index.js` loads its parts only when asked.
+
+No file in `bot/` requires another in a circle, also not inside functions; keep it that way. Goals
+build on skills, and among the skills walking (`moving/move.js`) is at the bottom, then digging, then
+building, collecting and crafting. What a lower file needs of a higher one is handed in through `ctx`:
+`ctx.skills` (`context.js`), and `ctx.checkFood` and `ctx.reserved`, which depend on the running goal
+(`brain/planner.js`).
 
 ## Run, test, build
 
