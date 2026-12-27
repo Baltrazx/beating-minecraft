@@ -1,6 +1,6 @@
 // What the general part cannot know about Waystones: which of the menu's data are the rows of its
 // list, and the packets its buttons send.
-const { uuid, string, varint } = require('../buffer')
+const { uuid, string, varint } = require('../connection/packet-buffer')
 
 const VISIBILITY = ['ACTIVATION', 'GLOBAL', 'SHARD_ONLY', 'SHARESTONES', 'TEAM'] // the numbers in the packet
 

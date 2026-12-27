@@ -1,6 +1,6 @@
 // The part of the connection a client with Fabric does before it may join: say which channels it
 // understands, and take the server's list of ids. Knows no mod.
-const { reader } = require('./buffer')
+const { reader } = require('./packet-buffer')
 
 const OPEN = 'fabric-menu-api-v1:open_screen'
 

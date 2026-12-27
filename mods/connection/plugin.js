@@ -8,8 +8,8 @@
 //   bot.mods.recipes(item)   the recipes for that
 //   event 'modWindow'        the description of the window is there or changed
 // attach(bot) right after createBot, before the connection is up.
-const library = require('./index')
-const { maker } = require('./make')
+const library = require('..')
+const { maker } = require('../making/make')
 
 // how a mod loader connects: { handshake, channels, opened }. Another one is another file.
 const LOADERS = { fabric: () => require('./fabric') }
@@ -33,7 +33,7 @@ function attach (bot) {
       size: data.states,
       blocks: Object.fromEntries(data.blocks.map((b) => [b.name, [b.min, b.max - b.min + 1]]))
     },
-    get meaning () { return (known ??= require('./refine/store').windows(folder))[mods.window?.type] ?? null },
+    get meaning () { return (known ??= require('../refine/store').windows(folder))[mods.window?.type] ?? null },
     slots: (role) => Object.entries(mods.meaning?.slots ?? {}).filter(([, s]) => s.role === role).map(([i]) => Number(i)),
     send: (channel, body) => client.write('custom_payload', { channel, data: body }),
     adapter: library.adapterOf,

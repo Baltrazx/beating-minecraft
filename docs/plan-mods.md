@@ -15,7 +15,7 @@ shows its blocks, items and windows, without writing code for that mod.
         |
    mods/index.js install() ── adds that data to minecraft-data: bot, pathfinder and viewer all know the blocks
         |
-   mods/plugin.js attach() ── answers the Fabric handshake, keeps the open window
+   mods/connection/plugin.js attach() ── answers the Fabric handshake, keeps the open window
         |
    web-viewer/server/pictures.js ── notices blocks without pictures, builds them in the background
    web-viewer/build/mods.js ── reads models, textures and window pictures out of the mod jars
@@ -211,7 +211,7 @@ Minecraft servers are off or small.
 ```
 mods/companion/build.sh data/modded-server     build the companion into its mods/
 dev/modded-server.sh start|stop|log      trial server, 127.0.0.1:25620, folder data/modded-server
-node mods/test/offline.js          no server needed
+node mods/test/made-up-mod.js          no server needed
 node mods/client-scraping data/modded-server         how blocks, mobs and items look, by hand
 MODS=data/modded-server node mods/refine --list      what Claude would be asked about windows
 node mods/test/client-scraping.js  its automatic start, with a made up docker

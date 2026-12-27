@@ -56,7 +56,7 @@ function adapterOf (type) {
 }
 
 // ---- recipes that are not made in a window: type -> async (bot, job), see byhand.js ----
-const byHand = (...args) => require('./byhand').byHand(...args)
+const byHand = (...args) => require('./making/by-hand').byHand(...args)
 const makers = new Map([['farmersdelight:cutting', byHand], ['minecraft:campfire_cooking', byHand]])
 const registerMaker = (type, make) => makers.set(type, make)
 
@@ -73,6 +73,6 @@ module.exports = {
   modsKey,
   keyOf,
   // loaded only where there is a bot
-  attach: (bot) => require('./plugin').attach(bot),
-  openWindow: (...args) => require('./plugin').openWindow(...args)
+  attach: (bot) => require('./connection/plugin').attach(bot),
+  openWindow: (...args) => require('./connection/plugin').openWindow(...args)
 }

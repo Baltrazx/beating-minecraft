@@ -1,4 +1,4 @@
-// What can be checked without a server: node mods/test/offline.js
+// What can be checked without a server: node mods/test/made-up-mod.js
 const assert = require('assert')
 const fs = require('fs')
 const os = require('os')
@@ -80,8 +80,8 @@ assert.equal(read.items[2].itemId, 7)
 assert.deepEqual([...read.items[1].components[0].data], [1, 2, 3])
 
 // Fabric's list of ids: runs of numbers, grouped by owner
-const { readRegistries, compare } = require('../fabric')
-const { string, varint, reader, uuid } = require('../buffer')
+const { readRegistries, compare } = require('../connection/fabric')
+const { string, varint, reader, uuid } = require('../connection/packet-buffer')
 const list = Buffer.concat([varint(1), string(''), varint(1), string('block'), Buffer.from([0]), varint(2),
   string(''), varint(1), varint(0), varint(2), string('air'), string('stone'),
   string('demo'), varint(1), varint(1167), varint(4), ...['machine', 'goo', 'brick', 'rope'].map(string)])
@@ -187,8 +187,8 @@ frameAt(80, 30)
 assert.deepEqual(framesOf(panel), { own: [8, 84], free: [[80, 30]] })
 
 // recipes: which can be made with what is there
-const { index, choose, fuelFor } = require('../make')
-const { match, Unsure } = require('../slots')
+const { index, choose, fuelFor } = require('../making/make')
+const { match, Unsure } = require('../making/slots')
 const one = (...items) => ({ items })
 const made = (type, ingredients, more) => ({ id: 'demo:x', type, ingredients, results: [{ item: 9, count: 1 }], read: 'full', ...more })
 const all = index({ recipes: [made('a', [one(1)]), made('b', [one(2)]), made('b', [], { read: 'no' })], fuels: { 7: 1600 } })
