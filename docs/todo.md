@@ -31,6 +31,10 @@ Closed as good enough. What was not shown when they were closed stands beside th
 - [x] Viewer with new mods: in one run the page still showed checkers 13 s after the first swap, cause not looked at.
 - [x] First start after the move into the new folders.
 
+## Asked for on 2026-12-27
+- [x] The silverfish spawner is broken before the portal room is shut (worked in the live world).
+- [x] Names in the viewer only on players and living things, no longer on arrows, boats and the like.
+
 ## Survival and combat
 - [x] Bed: build one, sleep at night, set the spawn point
 - [x] Be more "locked in" at night (alert, fight and react better). Done 2026-12-27: mobs coming its way are met from 7-8 blocks, walks look around four times a second (was once). On the test server with faked night a zombie was engaged at 6.6 blocks and killed. Not proven over a real night.

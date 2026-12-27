@@ -9,7 +9,7 @@ const { goto, near, tryGoto, surface } = require('../../skills/moving/move')
 const { shore } = require('./shore')
 const { pickup } = require('../../skills/gathering/dig')
 const { craft, packUpTable } = require('../../skills/crafting/craft')
-const { equip, best } = require('../../skills/crafting/inventory')
+const { equip } = require('../../skills/crafting/inventory')
 const { cobble, rethrowAbort } = require('../overworld')
 const { FOODS } = require('../../skills/surviving/reflexes')
 const { toOverworld } = require('../nether')
@@ -439,18 +439,10 @@ async function enterEnd (ctx) {
 const HOLD = path.join(dataDir, 'hold-end')
 
 async function waitAtPortal (ctx) {
-  const { bot, mcData } = ctx
+  const { bot } = ctx
   await toOverworld(ctx)
   await packBed(ctx)
   await toPortalRoom(ctx)
-  const spawner = bot.findBlock({ matching: mcData.blocksByName.spawner.id, maxDistance: 24 })
-  if (spawner) {
-    ctx.think('Breaking the silverfish spawner')
-    await goto(ctx, new ctx.goals.GoalNear(spawner.position.x, spawner.position.y, spawner.position.z, 3), { timeout: 60000 })
-    const pickaxe = best(ctx, 'pickaxe')
-    if (pickaxe) await bot.equip(pickaxe, 'hand')
-    await bot.dig(bot.blockAt(spawner.position))
-  }
   await portalRoom.seal(ctx)
   await portalBed(ctx)
   ctx.think('Waiting in the portal room until the dragon fight is ready')

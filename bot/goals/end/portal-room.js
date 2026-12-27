@@ -3,6 +3,7 @@
 // the portal: 11 wide, 16 long and 8 high, the entrance at the far end of the stairs.
 const { Vec3 } = require('vec3')
 const { tryGoto, NEIGHBOURS } = require('../../skills/moving/move')
+const { best } = require('../../skills/crafting/inventory')
 
 const FILL = ['cobblestone', 'cobbled_deepslate', 'deepslate', 'stone', 'netherrack', 'dirt', 'end_stone']
 // walls 5 to the sides and behind the portal, 10 towards the entrance; floor 3 below the frames
@@ -85,6 +86,24 @@ async function fill (ctx, r, { pos, inner }) {
 }
 
 // Go into the portal room and close every gap. Returns how many are left open.
+// Silverfish keep coming as long as it stands, and in a shut room there is no getting away from
+// them. They also break off the walk to it, so it takes more than one try.
+async function breakSpawner (ctx) {
+  const { bot } = ctx
+  const portal = new Vec3(...ctx.memory.get('endPortal'))
+  const find = () => bot.findBlocks({ matching: bot.registry.blocksByName.spawner.id, maxDistance: 24, count: 8 }).find((p) => p.distanceTo(portal) < 16)
+  if (!find()) return
+  ctx.think('Breaking the silverfish spawner')
+  for (let attempt = 0, at; attempt < 4 && (at = find()); attempt++) {
+    await ctx.checkpoint()
+    if (!await tryGoto(ctx, new ctx.goals.GoalNear(at.x, at.y, at.z, 3), { timeout: 30000, interruptible: false })) continue
+    const pickaxe = best(ctx, 'pickaxe')
+    if (pickaxe) await bot.equip(pickaxe, 'hand')
+    await bot.dig(bot.blockAt(at)).catch(() => {})
+  }
+  if (find()) ctx.log.warn('Portal room: the silverfish spawner is still there')
+}
+
 async function seal (ctx) {
   const { bot } = ctx
   const r = room(ctx)
@@ -97,6 +116,7 @@ async function seal (ctx) {
     await tryGoto(ctx, new ctx.goals.GoalNear(way.x, way.y, way.z, 2), { timeout: 45000 })
     if (!inside(ctx, r)) return openCells(ctx, r).length
   }
+  await breakSpawner(ctx)
   let open = openCells(ctx, r)
   if (!open.length) return 0
   ctx.think(`Shutting the portal room, ${open.length} gaps to fill`)

@@ -96,7 +96,8 @@ class Overlays {
       const { name, hp, username, height = 1 } = actor.info
       let tag = this.tags.get(id)
       const near = actor.object.visible && actor.object.position.distanceToSquared(this.view.camera.position) < 32 * 32
-      if (!near || name === 'item' || name === 'experience_orb') {
+      // only what is alive has HP: no names on arrows, boats, items and the like
+      if (!near || (hp === undefined && !username) || name === 'armor_stand') {
         if (tag) tag.sprite.visible = false
         continue
       }
