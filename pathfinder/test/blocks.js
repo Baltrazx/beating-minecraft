@@ -1,8 +1,8 @@
 // Fails if any block of the version, or any of its states, is not classified:
-//   node pathfinder/test-blocks.js [version]
+//   node pathfinder/test/blocks.js [version]
 const assert = require('assert')
-const { F, table } = require('./blocks')
-const { KINDS, BROAD, kindsOf } = require('./knowledge')
+const { F, table } = require('../world/blocks')
+const { KINDS, BROAD, kindsOf } = require('../world/block-kinds')
 
 const version = process.argv[2] || '26.1'
 const blocks = table(version)

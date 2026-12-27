@@ -126,9 +126,9 @@ questions the search asks millions of times. A rule changed in one has to be cha
 
 ## Tests
 
-    node pathfinder/test-blocks.js    # every block and state is classified
-    node pathfinder/test-search.js    # the search on small worlds
-    node pathfinder/test-scaffolding.js  # the scaffolding physics
+    node pathfinder/test/blocks.js    # every block and state is classified
+    node pathfinder/test/search.js    # the search on small worlds
+    node pathfinder/test/scaffolding.js  # the scaffolding physics
     node dev/bench/run.js      # both pathfinders over the courses on the test server
 
     node dev/bench/nether.js   # long walks in the Nether, the ground put back before each

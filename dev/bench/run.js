@@ -5,7 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const mineflayer = require('mineflayer')
 const { pathfinder: oldPlugin } = require('mineflayer-pathfinder')
-const ownPath = require('../../pathfinder')
+const ownPath = require('../../pathfinder/plugin')
 const { send } = require('../server-console')
 const { createContext } = require('../../bot/skills/context')
 const { keepSwimming } = require('../../bot/skills/swimming')
@@ -30,7 +30,7 @@ const PORT = Number(process.env.MC_PORT || 25610)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// walks of the bench are not real trouble: nothing of them is kept (pathfinder/record.js)
+// walks of the bench are not real trouble: nothing of them is kept (pathfinder/recorder.js)
 process.env.PATHFINDER_RECORD ||= 'off'
 
 let sequence = 0

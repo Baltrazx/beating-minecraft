@@ -1,9 +1,9 @@
 // A search in a fresh worker runs several times slower than a later one, until the engine has
 // compiled its code. So a new worker first plans on a little made-up world, a piece at a time, and
 // stops as soon as a real search arrives.
-const { Grid } = require('./grid')
+const { Grid } = require('../world/grid')
 const { search } = require('./search')
-const goals = require('./goals')
+const goals = require('../goals')
 
 // hills with water, lava, trees, caves and gaps: a bit of everything the moves ask about
 function world (blocks) {

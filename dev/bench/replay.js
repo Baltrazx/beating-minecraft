@@ -1,4 +1,4 @@
-// Plays recorded trouble (pathfinder/record.js) again.
+// Plays recorded trouble (pathfinder/recorder.js) again.
 //   node dev/bench/replay.js [file or folder ...]      offline: what the search makes of it now
 //     --accept      keep that as what is expected of each case (<case>.expect.json beside it)
 //     --verbose     the steps of every way found
@@ -8,9 +8,9 @@
 // cases (data/failures, or a copy of the ones that matter) is a regression test.
 const fs = require('fs')
 const path = require('path')
-const { load, folder } = require('../../pathfinder/record')
-const { table } = require('../../pathfinder/blocks')
-const { search } = require('../../pathfinder/search')
+const { load, folder } = require('../../pathfinder/recorder')
+const { table } = require('../../pathfinder/world/blocks')
+const { search } = require('../../pathfinder/search/search')
 const goals = require('../../pathfinder/goals')
 
 const argv = process.argv.slice(2)
@@ -52,7 +52,7 @@ function starts (record) {
 
 function plan (record, start, budgetMs) {
   const blocks = table(record.version ?? '26.1')
-  const world = new (require('../../pathfinder/search').Terrain)(record.grid, blocks)
+  const world = new (require('../../pathfinder/search/search').Terrain)(record.grid, blocks)
   const rules = { ...record.rules, budgetMs }
   const H = world.surface(start.x, start.y, start.z) ?? start.y
   return search(record.grid, blocks, { start: { ...start, H }, goal: goals.revive(record.goal, null), rules })

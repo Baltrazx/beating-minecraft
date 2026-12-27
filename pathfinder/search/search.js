@@ -4,7 +4,7 @@
 // "Unloaded" is not a wall: a node next to a column that is not there yet is a candidate end of
 // the path, valued at what is left to the goal from there. So a far goal is answered as soon as
 // the best way to the edge of the known world is certain.
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 const { Pages, Nodes, CUBE, SHAPELESS } = require('./pages')
 const { nowhereToStand, shutIn } = require('./enclosed')
 

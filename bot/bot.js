@@ -1,7 +1,7 @@
 const mineflayer = require('mineflayer')
 const EventEmitter = require('events')
 const { pathfinder } = require('mineflayer-pathfinder')
-const ownPath = require('../pathfinder')
+const ownPath = require('../pathfinder/plugin')
 const config = require('../shared/config')
 const mods = require('../mods')
 mods.install(config.version, { folder: config.mods }) // before anything below reads the game's data

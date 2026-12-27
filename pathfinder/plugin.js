@@ -3,16 +3,16 @@
 const path = require('path')
 const { Worker } = require('worker_threads')
 const { Vec3 } = require('vec3')
-const { F, table } = require('./blocks')
-const { installSwimming } = require('./swim')
-const { mirror } = require('./grid')
+const { F, table } = require('./world/blocks')
+const { installSwimming } = require('./physics/swim')
+const { mirror } = require('./world/grid')
 const goals = require('./goals')
-const { Terrain } = require('./search')
+const { Terrain } = require('./search/search')
 const { Movements } = require('./movements')
-const scaffolding = require('./scaffolding')
-const { straight } = require('./walk')
-const { Executor, center } = require('./executor')
-const { createRecorder } = require('./record')
+const scaffolding = require('./physics/scaffolding')
+const { straight } = require('./walking/straight-line')
+const { Executor, center } = require('./walking/executor')
+const { createRecorder } = require('./recorder')
 
 // PATHFINDER_LOG=1: every replan, failure and hurt on the way goes to the console
 const note = process.env.PATHFINDER_LOG ? (bot, text) => console.log(`PATH ${text} at ${bot.entity?.position} ${String(bot.game?.dimension).replace('minecraft:', '')}`) : () => {}
@@ -40,7 +40,7 @@ function plugin (bot) {
 
   function startWorker () {
     if (worker) return
-    worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { version: bot.version, current: current.buffer, mods: bot.mods?.folder } })
+    worker = new Worker(path.join(__dirname, 'search', 'worker.js'), { workerData: { version: bot.version, current: current.buffer, mods: bot.mods?.folder } })
     worker.unref()
     worker.on('message', ({ id, result }) => received(id, result))
     worker.on('error', (err) => {

@@ -63,7 +63,7 @@ assert.equal(registry.recipes[1506].length, 2, 'one recipe for each item of the 
 assert.deepEqual(registry.recipes[1506][1].inShape, [[2, null], [2, 3]])
 
 // the pathfinder: never through a machine, never into a strange liquid
-const { table, F } = require('../../pathfinder/blocks')
+const { table, F } = require('../../pathfinder/world/blocks')
 const t = table('26.1')
 assert(t.flags(29873) & F.NOBREAK && t.flags(29873) & F.NOPLACE && t.flags(29873) & F.SOLID)
 assert(t.flags(29875) & F.LAVA)

@@ -6,7 +6,7 @@
 // The one rule: never "no way" for a goal the search could reach. So everything here errs towards
 // "there may be one": every block that could conceivably be passed counts as open, anything not
 // loaded as a way, and a goal area too large to be gone through as open.
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 
 const LIMIT = 20000 // cells gone through before giving up on the question
 const NEAR_START = 2 // this close to the start counts as having got there

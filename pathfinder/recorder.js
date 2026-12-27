@@ -133,7 +133,7 @@ async function trim (dir) {
 
 // A case read back, with the terrain as a grid.
 function load (file) {
-  const { Grid } = require('./grid')
+  const { Grid } = require('./world/grid')
   const record = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)))
   const { min, size, runs } = record.box
   const states = new Int32Array(size[0] * size[1] * size[2])

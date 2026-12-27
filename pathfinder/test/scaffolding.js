@@ -1,10 +1,10 @@
-// Offline checks of the scaffolding physics with the game's own blocks: node pathfinder/test-scaffolding.js
+// Offline checks of the scaffolding physics with the game's own blocks: node pathfinder/test/scaffolding.js
 const assert = require('assert')
 const { Vec3 } = require('vec3')
 const { Physics, PlayerState } = require('prismarine-physics')
 const registry = require('prismarine-registry')('26.1')
 const Block = require('prismarine-block')(registry)
-const { patch } = require('./scaffolding')
+const { patch } = require('../physics/scaffolding')
 
 // stone below y=0, a column of scaffolding three high at x=2
 const world = {

@@ -8,7 +8,7 @@ const { fixDigSpeeds } = require('./mining')
 const { patientPlacing } = require('./placing')
 const { createMlg } = require('./mlg')
 const drops = require('./drops')
-const ownPath = require('../../pathfinder')
+const ownPath = require('../../pathfinder/plugin')
 const { fastFind } = require('./findblocks')
 
 class Abort extends Error {}

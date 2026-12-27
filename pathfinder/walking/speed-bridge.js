@@ -12,7 +12,7 @@
 // confirm, a correction, a shove or a goal taken away then find it either on a block or sneaking.
 const { Vec3 } = require('vec3')
 const { PlayerState } = require('prismarine-physics')
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 
 // How far the middle may come to rest beyond the block. The feet hold to 0.3; what is left over is
 // for the server or a mob pushing the bot on.

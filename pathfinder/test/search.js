@@ -1,14 +1,14 @@
-// Offline checks of the search on small hand-built worlds: node pathfinder/test-search.js
+// Offline checks of the search on small hand-built worlds: node pathfinder/test/search.js
 const assert = require('assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { createRecorder, load } = require('./record')
-const { Grid } = require('./grid')
-const { table } = require('./blocks')
-const { search, Terrain } = require('./search')
-const { nowhereToStand, shutIn } = require('./enclosed')
-const { GoalBlock, GoalNear } = require('./goals')
+const { createRecorder, load } = require('../recorder')
+const { Grid } = require('../world/grid')
+const { table } = require('../world/blocks')
+const { search, Terrain } = require('../search/search')
+const { nowhereToStand, shutIn } = require('../search/enclosed')
+const { GoalBlock, GoalNear } = require('../goals')
 
 const blocks = table('26.1')
 const registry = blocks.registry
@@ -169,7 +169,7 @@ const tests = {
 
   'a fireball is where the server flies it' () {
     // speeds the server told, eight and then ten ticks apart
-    const { ahead } = require('../bot/skills/fireball')
+    const { ahead } = require('../../bot/skills/fireball')
     const Vec3 = require('vec3')
     const ball = { pos: new Vec3(0, 0, 0), vel: new Vec3(0.2755, 0, 0) }
     assert(Math.abs(ahead(ball, 8).vel.x - 0.8222) < 0.001, ahead(ball, 8).vel.x)

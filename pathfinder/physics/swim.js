@@ -4,7 +4,7 @@
 // all that has to be sent is what mineflayer sends already; what it needs from this side is a body
 // that moves the same way.
 const { Vec3 } = require('vec3')
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 
 const STAND = 1.62 // height of the eyes
 const FLAT = 0.4

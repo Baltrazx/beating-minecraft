@@ -1,6 +1,6 @@
 // Can the body go straight from here to there? Used to pull the block-by-block path tight and to
 // decide when it is safe to jump while running.
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 
 const HALF = 0.36 // half a player, plus a hair
 const SAMPLE = 0.2

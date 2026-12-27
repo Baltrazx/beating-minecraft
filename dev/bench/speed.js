@@ -4,9 +4,9 @@
 // Every case runs with the game's think budget (1200 ms) and with 10 s.
 const fs = require('fs')
 const path = require('path')
-const { Grid } = require('../../pathfinder/grid')
-const { table } = require('../../pathfinder/blocks')
-const { search } = require('../../pathfinder/search')
+const { Grid } = require('../../pathfinder/world/grid')
+const { table } = require('../../pathfinder/world/blocks')
+const { search } = require('../../pathfinder/search/search')
 const goals = require('../../pathfinder/goals')
 
 const [dir, out, compare] = process.argv.slice(2)

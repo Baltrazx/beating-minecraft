@@ -1,5 +1,5 @@
 // What the walker knows about every block. Each block name belongs to a kind below: there is no
-// silent default, and `node pathfinder/test-blocks.js` fails for any block or state without one.
+// silent default, and `node pathfinder/test/blocks.js` fails for any block or state without one.
 // The geometry (how high one stands, what is in the way, on which side) is not written down here:
 // it is computed from the real collision boxes of each state, see blocks.js.
 //

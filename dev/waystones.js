@@ -32,7 +32,7 @@ async function place (x) {
 bot.once('spawn', async () => {
   try {
     await bot.waitForChunksToLoad()
-    bot.loadPlugin(require('../pathfinder').plugin)
+    bot.loadPlugin(require('../pathfinder/plugin').plugin)
     bot.loadPlugin(require('../bot/skills/sight'))
     bot.loadPlugin(require('../bot/skills/combat').armed)
     require('../bot/skills/context').createContext(bot)

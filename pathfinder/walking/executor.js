@@ -2,11 +2,11 @@
 // and the things that take a moment (digging, placing, opening).
 const { Vec3 } = require('vec3')
 const { PlayerState } = require('prismarine-physics')
-const { F } = require('./blocks')
-const { Terrain } = require('./search')
-const { straight, floor } = require('./walk')
+const { F } = require('../world/blocks')
+const { Terrain } = require('../search/search')
+const { straight, floor } = require('./straight-line')
 const { worthIt, takeoff } = require('./jump')
-const { speedBridge } = require('./speedbridge')
+const { speedBridge } = require('./speed-bridge')
 
 const LOOK_AHEAD = 24 // steps pulled into one straight line
 const STUCK_TICKS = 50 // without reaching the next step

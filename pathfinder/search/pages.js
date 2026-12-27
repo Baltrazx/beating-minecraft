@@ -1,7 +1,7 @@
 // What the search keeps in typed arrays: the cells of the world it has looked at, the places it
 // has reached and the queue of those still to be looked at. All of it is kept and used again by the
 // next search, so that planning allocates next to nothing.
-const { F } = require('./blocks')
+const { F } = require('../world/blocks')
 
 // Added to the flags of a block state, so that one look answers the common questions.
 const CUBE = 1 << 20 // a whole cube at the middle and at every side, nothing to click

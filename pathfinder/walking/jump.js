@@ -3,8 +3,8 @@
 // along the path without ever leaving safe ground. That covers straight runs, bends, steps up
 // and down, low ceilings and ice by one rule: whatever the physics says is faster.
 const { PlayerState } = require('prismarine-physics')
-const { F } = require('./blocks')
-const { floor } = require('./walk')
+const { F } = require('../world/blocks')
+const { floor } = require('./straight-line')
 
 const HORIZON = 17 // ticks: one jump and the first strides after it
 const TAKEOFF = 24 // ticks looked at for a step: over it and into what comes after
