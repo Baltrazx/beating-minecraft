@@ -67,7 +67,7 @@ status.goals = goalList.map((g) => ({ id: g.id, title: g.title, state: 'open' })
 function update (ctx, currentId, skipped) {
   const done = goalList.map((g) => g.done(ctx))
   // the same checks on what is really in hand: no memories, no "that is behind us in the Nether"
-  const bare = { ...ctx, dimension: () => 'overworld', memory: { get: () => undefined } }
+  const bare = { ...ctx, dimension: () => 'overworld', memory: { get: () => undefined, set () {} } }
   const life = new Set(ctx.memory.get('life')) // stages of this run, cleared on death
   const held = goalList.map((g, i) => g.done(bare) || (done[i] && life.has(g.id)) ||
     (g.id === 'nether' && ctx.dimension() !== 'overworld'))
