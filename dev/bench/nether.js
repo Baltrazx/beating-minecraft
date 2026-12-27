@@ -8,7 +8,7 @@
 const fs = require('fs')
 const path = require('path')
 const { send } = require('../server-console')
-const { createContext } = require('../../bot/context')
+const { createContext } = require('../../bot').context
 const { join, sleep } = require('./run')
 
 process.env.PATHFINDER_RECORD ||= 'off'

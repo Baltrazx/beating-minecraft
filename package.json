@@ -17,6 +17,7 @@
     "dashboard": "node web-viewer/server dashboard",
     "arena": "node web-viewer/server arena",
     "check:viewer": "node web-viewer/build/check.js",
+    "test": "node --test --test-concurrency=3 \"*/test/*.js\"",
     "start": "node bot/start.js",
     "prestart": "node web-viewer/build"
   },

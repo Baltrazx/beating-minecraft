@@ -7,7 +7,7 @@ const path = require('path')
 const { Grid } = require('../../pathfinder/world/grid')
 const { table } = require('../../pathfinder/world/blocks')
 const { search } = require('../../pathfinder/search/search')
-const goals = require('../../pathfinder/goals')
+const { goals } = require('../../pathfinder')
 
 const [dir, out, compare] = process.argv.slice(2)
 const blocks = table('26.1')

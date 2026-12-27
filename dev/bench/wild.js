@@ -5,7 +5,7 @@
 // world: a second run over the same spot may find the tunnel of the first.
 const fs = require('fs')
 const { send } = require('../server-console')
-const { createContext } = require('../../bot/context')
+const { createContext } = require('../../bot').context
 const { goto } = require('../../bot/skills/moving/move')
 const { join, sleep, around } = require('./run')
 

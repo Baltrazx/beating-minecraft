@@ -7,8 +7,8 @@ process.env.DATA_DIR ||= require('path').join(__dirname, '..', 'data', 'test')
 const mineflayer = require('mineflayer')
 const { pathfinder } = require('mineflayer-pathfinder')
 const config = require('../shared/config')
-const goals = require('../bot/goals')
-const { createContext } = require('../bot/context')
+const { goals } = require('../bot')
+const { createContext } = require('../bot').context
 const survival = require('../bot/skills/surviving/reflexes')
 
 const goal = goals.find((g) => g.id === process.argv[2])
@@ -18,7 +18,7 @@ if (!goal) {
 }
 
 const bot = mineflayer.createBot({ host: config.host, port: config.port, username: config.username, version: config.version, auth: config.auth })
-const ownPath = require('../pathfinder/plugin')
+const ownPath = require('../pathfinder')
 bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
 // the same additions to the bot as in session.js
 bot.loadPlugin(require('../bot/fixes/sight'))

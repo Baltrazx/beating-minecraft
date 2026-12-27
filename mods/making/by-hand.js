@@ -62,7 +62,7 @@ async function byHand (bot, { recipe, rounds, items, count, block, timeout, have
 async function until (done, ms) { for (const end = Date.now() + ms; !done() && Date.now() < end;) await sleep(50) }
 
 async function fetch (bot, entity) {
-  const { GoalNear } = require('../../pathfinder/goals')
+  const { GoalNear } = require('../../pathfinder').goals
   const { x, y, z } = entity.position
   await Promise.race([bot.pathfinder.goto(new GoalNear(x, y, z, 1)).catch(() => {}), sleep(4000)])
   bot.pathfinder.stop()

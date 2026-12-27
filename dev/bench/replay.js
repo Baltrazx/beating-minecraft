@@ -11,7 +11,7 @@ const path = require('path')
 const { load, folder } = require('../../pathfinder/recorder')
 const { table } = require('../../pathfinder/world/blocks')
 const { search } = require('../../pathfinder/search/search')
-const goals = require('../../pathfinder/goals')
+const { goals } = require('../../pathfinder')
 
 const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(`--${name}`)
@@ -124,7 +124,7 @@ function boxes (record) {
 async function inWorld () {
   process.env.PATHFINDER_RECORD = 'off'
   const { send } = require('../server-console')
-  const { createContext } = require('../../bot/context')
+  const { createContext } = require('../../bot').context
   const { goto } = require('../../bot/skills/moving/move')
   const { join, sleep } = require('./run')
   const [ox, oz] = value('at', '100000,100000').split(',').map(Number)

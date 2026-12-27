@@ -72,6 +72,8 @@ module.exports = {
   jarsIn,
   modsKey,
   keyOf,
+  // an open window of a mod in the form the pages show
+  describe: (...args) => require('./describe').describe(...args),
   // loaded only where there is a bot
   attach: (bot) => require('./connection/plugin').attach(bot),
   openWindow: (...args) => require('./connection/plugin').openWindow(...args)

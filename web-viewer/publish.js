@@ -576,7 +576,7 @@ function createPublisher (port, role) {
     const window = bot.currentWindow
     if (!window) return null
     const type = `${window.type}`.replace('minecraft:', '')
-    if (type.includes(':')) return bot.mods?.window ? { mod: true, ...require('../mods/describe').describe(bot.mods, `${window.title ?? ''}`) } : null
+    if (type.includes(':')) return bot.mods?.window ? { mod: true, ...require('../mods').describe(bot.mods, `${window.title ?? ''}`) } : null
     return {
       type,
       // the title of a plain container says what it is: a barrel, an ender chest, ...

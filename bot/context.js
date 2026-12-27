@@ -8,7 +8,7 @@ const { fixDigSpeeds } = require('./fixes/dig-speeds')
 const { patientPlacing } = require('./fixes/placing')
 const { createMlg } = require('./skills/moving/water-bucket')
 const drops = require('./skills/moving/water-drops')
-const ownPath = require('../pathfinder/plugin')
+const ownPath = require('../pathfinder')
 const { fastFind } = require('./fixes/find-blocks')
 
 class Abort extends Error {}
@@ -16,7 +16,7 @@ class Abort extends Error {}
 class Stall extends Abort {}
 
 function createContext (bot) {
-  require('../web-viewer/publish').attach(bot) // shows up on the test arena page
+  require('../web-viewer').attach(bot) // shows up on the test arena page
   const mcData = require('minecraft-data')(bot.version)
   fixDigSpeeds(bot.registry)
   fastFind(bot) // mineflayer's findBlocks holds the loop up for seconds

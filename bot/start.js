@@ -1,5 +1,5 @@
 const { session, start } = require('./session')
-const viewer = require('../web-viewer/publish')
+const viewer = require('../web-viewer')
 
 // the dashboard is a process of its own: node web-viewer/server/index.js dashboard
 viewer.session(session)
