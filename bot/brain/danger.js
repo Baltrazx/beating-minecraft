@@ -5,6 +5,7 @@ const { Vec3 } = require('vec3')
 const log = require('../records/log')
 const memory = require('../records/memory')
 const stats = require('../records/stats')
+const { weapon, armorPieces } = require('../skills/crafting/inventory')
 
 const MAX = 20
 const MINUTE = 60000
@@ -71,7 +72,6 @@ function record ({ pos, dimension, kind, message, activity }) {
 
 // whatever killed an unarmed, naked bot is no reason to shun the place once it is equipped
 function weak (ctx) {
-  const { weapon, armorPieces } = require('../skills/fighting/combat') // combat depends on move, move on this file
   return !weapon(ctx) || armorPieces(ctx) < 2 || ctx.bot.health < 10
 }
 

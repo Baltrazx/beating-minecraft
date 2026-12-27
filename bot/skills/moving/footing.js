@@ -1,4 +1,4 @@
-// Is the bot standing where one step the wrong way is the end: a bridge, a ledge, a lava bank?
+// How the bot stands: on the edge of something, or safely in the middle of a block.
 const solid = (b) => b?.boundingBox === 'block'
 
 // a deep hole or lava beside the feet
@@ -14,6 +14,7 @@ function drop (bot, feet, x, z) {
   return true
 }
 
+// Is the bot standing where one step the wrong way is the end: a bridge, a ledge, a lava bank?
 function onLedge (ctx) {
   const { bot } = ctx
   const feet = bot.entity.position.offset(0, 0.2, 0).floored()
@@ -27,4 +28,21 @@ function onLedge (ctx) {
   return drops >= (ctx.dimension() === 'overworld' ? 3 : 1)
 }
 
-module.exports = { onLedge }
+// walk to the middle of the block, or the bot stays hanging on the rim
+async function center (ctx) {
+  const { bot } = ctx
+  const mid = bot.entity.position.floored().offset(0.5, 0, 0.5)
+  for (let i = 0; i < 20; i++) {
+    const off = Math.hypot(mid.x - bot.entity.position.x, mid.z - bot.entity.position.z)
+    if (off < 0.18) break
+    await bot.lookAt(mid.offset(0, 1.62, 0), true)
+    bot.setControlState('sneak', true)
+    bot.setControlState('forward', true)
+    await ctx.sleep(50)
+    bot.setControlState('forward', false)
+    await ctx.sleep(50)
+  }
+  bot.clearControlStates()
+}
+
+module.exports = { onLedge, center }

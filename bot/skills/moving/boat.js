@@ -2,6 +2,8 @@
 // it across, get out and take it along. Mineflayer has no vehicle physics, and the server leaves
 // a ridden boat to the client anyway, so the boat is moved from here.
 const { Vec3 } = require('vec3')
+const { tryGoto } = require('./move')
+const { craft, packUpTable } = require('../crafting/craft')
 
 const WORTH_IT = 20 // blocks of water on the way before a boat is taken out
 const WORTH_CRAFTING = 30
@@ -195,7 +197,6 @@ function spotsFrom (bot, feet, y, towards) {
 async function ensureBoat (ctx, length) {
   if (ctx.item(BOAT)) return true
   if (length < WORTH_CRAFTING) return false
-  const { craft, packUpTable } = require('../crafting/craft') // craft depends on the walking, which depends on this file
   const woods = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak']
   const table = ctx.item('crafting_table') || ctx.bot.findBlock({ matching: ctx.mcData.blocksByName.crafting_table.id, maxDistance: 16 })
   const worth = (wood) => ctx.count(`${wood}_planks`) + 4 * ctx.count([`${wood}_log`, `stripped_${wood}_log`])
@@ -328,7 +329,6 @@ async function disembark (ctx, boat) {
 // Break the boat and pick it up.
 async function retrieve (ctx, boat) {
   const { bot } = ctx
-  const { tryGoto } = require('./move')
   const approach = (p, range) => tryGoto(ctx, new ctx.goals.GoalNear(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z), range),
     { timeout: 10000, interruptible: false })
   for (let attempt = 0; attempt < 3 && !ctx.item(BOAT); attempt++) {
@@ -371,8 +371,7 @@ async function travel (ctx, target) {
     }
     // already in the water: put it in from here. On land: walk to a bank that has a view of the water.
     if (!swimming && !spotsFrom(bot, bot.entity.position, y, start).length) {
-      const { tryGoto } = require('./move')
-      const bank = shore(bot, start).find((p) => spotsFrom(bot, p.offset(0.5, 0, 0.5), y, start).length)
+          const bank = shore(bot, start).find((p) => spotsFrom(bot, p.offset(0.5, 0, 0.5), y, start).length)
       if (bank) await tryGoto(ctx, new ctx.goals.GoalNear(bank.x, bank.y, bank.z, 0), { timeout: 30000 })
     }
     bot.pathfinder.setGoal(null)

@@ -2,6 +2,7 @@
 // that beats walking, digging or climbing down. The catch itself is done by water-bucket.js, which pours
 // water under any long fall and walks off the edge (mlg.leap); the search plans the drop
 // (bucketDrop in pathfinder/search/search.js), here it is checked and carried out.
+const { center } = require('./footing')
 
 const MIN = 5 // lower drops are walked, or hurt so little that water is not worth it
 const MAX = 40 // the catch has proven itself far higher, but a planned jump need not test that
@@ -84,7 +85,6 @@ async function jump (ctx, drop) {
   if (!landing(bot, drop.cell, drop.side)) ctx.blacklist.add(`drop${drop.cell}${drop.side}`)
   if (!ready()) return refuse()
   await bot.equip(bot.inventory.items().find((i) => i.name === 'water_bucket'), 'hand') // into the hotbar
-  const { center } = require('../building/shelter') // shelter depends on the walking, which depends on this file
   await center(ctx)
   if (!await until(ctx, () => bot.entity.onGround, 1000) || !ready()) return refuse()
   const health = bot.health

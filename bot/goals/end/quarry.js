@@ -4,9 +4,9 @@
 const { Vec3 } = require('vec3')
 const { dig } = require('../../skills/gathering/dig')
 const { placeAt } = require('../../skills/building/build')
-const { center } = require('../../skills/building/shelter')
+const { center } = require('../../skills/moving/footing')
 const { tryGoto } = require('../../skills/moving/move')
-const { rethrowAbort } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
 
 const BLOCKS = ['end_stone', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'blackstone', 'basalt', 'dirt']
 const DEEP = 3 // the lid goes on right above the head, level with the ground

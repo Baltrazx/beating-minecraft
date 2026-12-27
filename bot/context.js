@@ -1,16 +1,16 @@
 // Shared state of the current bot session.
+const { Abort, Stall } = require('./abort')
 const log = require('./records/log')
 const memory = require('./records/memory')
 const { fixDigSpeeds } = require('./fixes/dig-speeds')
 const { patientPlacing } = require('./fixes/placing')
 const { createMlg } = require('./skills/moving/water-bucket')
 const drops = require('./skills/moving/water-drops')
+const { travel: travelByBoat } = require('./skills/moving/boat')
+const { craft } = require('./skills/crafting/craft')
+const { ensureTool } = require('./skills/crafting/tool')
 const { Movements, goals } = require('../pathfinder')
 const { fastFind } = require('./fixes/find-blocks')
-
-class Abort extends Error {}
-// ends one attempt at a goal, not the life: everything that lets an Abort through lets this through
-class Stall extends Abort {}
 
 function createContext (bot) {
   require('../web-viewer').attach(bot) // shows up on the test arena page
@@ -30,6 +30,9 @@ function createContext (bot) {
     blacklist: new Set(),
     think: (text) => log.think(text),
     reflexes: null, // set by survival skill
+    // What walking and digging need of the skills that are built on them: a tool on the way takes
+    // crafting, which walks and digs itself. Handed in here, so that their files need not load it.
+    skills: { craft, ensureTool, travelByBoat },
     async checkpoint () {
       // a loop that only ever resolves promises would starve the network and freeze the bot
       await new Promise(setImmediate)

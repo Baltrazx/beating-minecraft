@@ -4,9 +4,6 @@ New ideas are only built after "go implement". Checked against the code on 2026-
 
 ## Open
 
-### Being worked on
-- [ ] Split bot/goals/nether.js (2800 lines) and untangle the files in bot/ that require each other in a circle.
-
 ### Does not work reliably
 - [ ] Mod recipes: 6 of 21 and 11 of 26 types made with two mods the library was not built for.
 
@@ -33,6 +30,9 @@ Closed as good enough. What was not shown when they were closed stands beside th
 ## Asked for on 2026-12-27
 - [x] The silverfish spawner is broken before the portal room is shut (worked in the live world).
 - [x] Names in the viewer only on players and living things, no longer on arrows, boats and the like.
+
+## Structure of the code
+- [x] bot/goals/nether.js (2800 lines) split into bot/goals/nether/, and no file in bot/ requires another in a circle any more (27 did). Done 2026-12-27, no change of behaviour. On the test server: portal cast and stacked, two long walks, blaze fight, a few pearls, bartering, boat, stone tools, eyes of ender. Not tried there: finding a fortress, the way back to the Overworld, archery, End.
 
 ## Survival and combat
 - [x] Bed: build one, sleep at night, set the spawn point

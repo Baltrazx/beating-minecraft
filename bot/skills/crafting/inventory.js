@@ -146,4 +146,10 @@ async function tossSpare (ctx, n) {
   return bot.inventory.emptySlotCount() >= n
 }
 
-module.exports = { FILLER, goodBow, makeRoom, faceAway, unwanted, best, equip, equipArmor, tossJunk }
+function weapon (ctx) {
+  return best(ctx, 'sword') || best(ctx, 'axe')
+}
+
+const armorPieces = (ctx) => [5, 6, 7, 8].filter((s) => ctx.bot.inventory.slots[s]).length
+
+module.exports = { FILLER, goodBow, makeRoom, faceAway, unwanted, best, equip, equipArmor, tossJunk, weapon, armorPieces }

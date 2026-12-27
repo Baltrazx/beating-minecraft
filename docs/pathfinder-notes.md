@@ -6,7 +6,7 @@ test server (172.18.0.1:25610). Newest entries at the bottom.
 ## Edit made in pathfinder/ before the "do not edit" rule
 
 `search.js`, `zoneCost`: added a zone type `{ type: 'floor', y, cost }` (every step below `y`
-costs `cost` more). `bot/goals/nether.js` `roamTo` uses it through a zone in
+costs `cost` more). `bot/goals/nether/roam.js` `roamTo` uses it through a zone in
 `movements.areas`, so long Nether walks do not tunnel below the lava sea. Please keep it.
 
 ## Stuck (path_reset "stuck")

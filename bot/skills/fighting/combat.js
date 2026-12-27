@@ -1,6 +1,6 @@
 const { Vec3 } = require('vec3')
 const { goto, tryGoto } = require('../moving/move')
-const { best, equip } = require('../crafting/inventory')
+const { equip, weapon } = require('../crafting/inventory')
 const stats = require('../../records/stats')
 const { onLedge } = require('../moving/footing')
 
@@ -12,13 +12,8 @@ const REACH = 3 // eyes to hitbox
 // time until a weapon hits at full strength again (ms)
 const COOLDOWN = { sword: 630, wooden_axe: 1260, stone_axe: 1260, iron_axe: 1120, golden_axe: 1000, diamond_axe: 1000, netherite_axe: 1000 }
 
-function weapon (ctx) {
-  return best(ctx, 'sword') || best(ctx, 'axe')
-}
-
 const hasShield = (ctx) => ctx.bot.inventory.slots[45]?.name === 'shield'
 const wearsGold = (bot) => [5, 6, 7, 8].some((s) => bot.inventory.slots[s]?.name.startsWith('golden_'))
-const armorPieces = (ctx) => [5, 6, 7, 8].filter((s) => ctx.bot.inventory.slots[s]).length
 
 // is there a clear line from the eyes to the middle or the head of the entity
 function visible (bot, entity) {
@@ -410,4 +405,4 @@ async function shoot (ctx, position, velocity = new Vec3(0, 0, 0)) {
   return true
 }
 
-module.exports = { HOSTILE, ARCHERS, attack, flee, shoot, weapon, aimAt, goto, threats, visible, fusing, hasShield, armorPieces, release, raise, blocking, wearsGold, armed, crowded, atThroat }
+module.exports = { HOSTILE, ARCHERS, attack, flee, shoot, aimAt, goto, threats, visible, fusing, hasShield, release, raise, blocking, wearsGold, armed, crowded, atThroat }
