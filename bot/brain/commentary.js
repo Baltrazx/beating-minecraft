@@ -26,7 +26,8 @@ const NEXT = {
   archery: 'trade with a village fletcher for a bow and arrows',
   provisions: 'pack food for the journey',
   stronghold: 'search for the stronghold',
-  dragon: 'fight the Ender Dragon'
+  dragon: 'fight the Ender Dragon',
+  home: 'go home through the exit portal'
 }
 
 const list = (words) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
@@ -116,7 +117,8 @@ const NEEDS = {
     const missing = Math.max(0, goalList.PROVISIONS - foodCount(ctx))
     return { missing, need: `${missing} more cooked food for the way to the stronghold`, ready: 'I have packed enough food' }
   },
-  dragon: () => ({ missing: 0, ready: 'There is only the dragon left' })
+  dragon: () => ({ missing: 0, ready: 'There is only the dragon left' }),
+  home: () => ({ missing: 0, ready: 'The dragon is dead, only the way home is left' })
 }
 
 // ---- what the dashboard shows of all this ----
@@ -170,7 +172,8 @@ const COUNTS = {
     const { PREY } = overworld
     return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), goalList.PROVISIONS)]
   },
-  dragon: () => []
+  dragon: () => [],
+  home: () => []
 }
 
 // why each stage is on the list
@@ -189,7 +192,8 @@ const PURPOSE = {
   stronghold: 'The portal to the End is there.',
   archery: 'The crystals that heal the dragon are out of reach of a sword.',
   provisions: 'Down in the stronghold there is nothing to eat.',
-  dragon: 'This is what the run is for.'
+  dragon: 'This is what the run is for.',
+  home: 'The credits come on the way through the exit portal.'
 }
 
 let watched = null // the life whose plan is shown

@@ -57,7 +57,8 @@ module.exports = [
   { id: 'archery', title: 'Bow and arrows', done: (c) => inEnd(c) || (!!goodBow(c) && c.count('arrow') >= (c.memory.get('quiver') ? ARROWS_KEPT : ARROWS)), run: a.archery },
   { id: 'provisions', title: 'Food for the journey', done: provisioned, run: (c) => o.food(c, PROVISIONS) },
   { id: 'stronghold', title: 'Find the stronghold', done: (c) => inEnd(c) || !!c.memory.get('endPortal'), run: e.stronghold },
-  { id: 'dragon', title: 'Ender dragon', done: (c) => !!c.memory.get('dragonDead'), run: e.dragon }
+  { id: 'dragon', title: 'Ender dragon', done: (c) => !!c.memory.get('dragonDead'), run: e.dragon },
+  { id: 'home', title: 'Home after the credits', done: (c) => !!c.memory.get('home'), run: e.home }
 ]
 
 Object.assign(module.exports, { EYE_PARTS, ARROWS, PROVISIONS, powderFor })

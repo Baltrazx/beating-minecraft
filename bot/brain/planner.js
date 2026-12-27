@@ -111,6 +111,13 @@ async function run (ctx) {
     if (!(err instanceof ctx.Abort)) ctx.log.warn(err.message)
   })
   while (!ctx.aborted) {
+    // Home after the credits: nothing left to do, whatever has been used up on the way. (The
+    // goals for gear count again in the Overworld.)
+    if (ctx.memory.get('home')) {
+      update(ctx, undefined, skipped)
+      ctx.think('Minecraft is beaten.')
+      return stall.idle(ctx)
+    }
     // starving comes before whatever stage is due: without food nothing heals
     const food = goalList.find((g) => g.id === 'food')
     const starving = ctx.dimension() === 'overworld' && ctx.bot.food <= 8 && !ctx.count(FOODS) &&

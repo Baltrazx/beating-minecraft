@@ -28,7 +28,7 @@ Closed as good enough. What was not shown when they were closed stands beside th
 - [x] First start after the move into the new folders.
 
 ## Asked for on 2026-12-27
-- [x] **The Ender Dragon is defeated in the live world** (2026-12-27, 17:10, about eight minutes after jumping into the End). Not done yet: stepping through the exit portal.
+- [x] **The Ender Dragon is defeated in the live world** (2026-12-27, 17:10, about eight minutes after jumping into the End). Stepping through the exit portal, credits and waking up at the bed are the goal "home".
 - [x] End stone for the caged crystals comes from the End, out of a shut tunnel (128 blocks in the live world without trouble).
 - [x] The bot hits back at endermen while digging, everywhere.
 - [x] The bag keeps only what the bot has a use for, and crafting makes room first (the diamond pickaxe had fallen on the floor).

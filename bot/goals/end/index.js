@@ -17,6 +17,7 @@ const { toOverworld } = require('../nether')
 const { EYE_PARTS } = require('../amounts')
 const { slay, guarded } = require('./dragon')
 const { quarry } = require('./quarry')
+const { wayHome } = require('./way-home')
 
 async function eyes (ctx) {
   await toOverworld(ctx)
@@ -481,4 +482,10 @@ async function dragon (ctx) {
   await slay(ctx)
 }
 
-module.exports = { eyes, stronghold, dragon, enterEnd, travelXZ, toPortalRoom }
+async function home (ctx) {
+  // died up there after the dragon: the portal in the stronghold is still open
+  if (ctx.dimension() !== 'end') await enterEnd(ctx)
+  await wayHome(ctx)
+}
+
+module.exports = { eyes, stronghold, dragon, home, enterEnd, travelXZ, toPortalRoom }
