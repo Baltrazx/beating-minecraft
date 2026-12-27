@@ -146,7 +146,7 @@ const SKULLS = {
   creeper: { texture: 'entity/creeper/creeper' },
   player: { texture: 'entity/player/wide/steve', hat: true },
   piglin: { texture: 'entity/piglin/piglin', size: [10, 8, 8] },
-  dragon: { texture: 'entity/enderdragon/dragon', uv: [176, 44], size: [12, 12, 12], texels: [16, 16, 16] }
+  dragon: { texture: 'entity/enderdragon/dragon', uv: [112, 30], size: [12, 12, 12], texels: [16, 16, 16], snout: true }
 }
 
 function skull (name, props) {
@@ -156,6 +156,10 @@ function skull (name, props) {
   const from = [8 - w / 2, wall ? 4 : 0, wall ? 16 - d : 8 - d / 2]
   const scale = kind.texels ? w / kind.texels[0] : 1
   const faces = skinBox(kind.texture, kind.uv ?? [0, 0], kind.texels ?? [w, h, d], from, { scale })
+  // the dragon's muzzle: upper lip and jaw in front of the head
+  if (kind.snout) {
+    for (const [v, height, y] of [[44, 5, 3], [65, 4, 0]]) faces.push(...skinBox(kind.texture, [176, v], [12, height, 16], [3.5, from[1] + y, from[2] - 12], { scale: 0.75 }))
+  }
   if (kind.hat) faces.push(...skinBox(kind.texture, [32, 0], [8, 8, 8], from.map((v) => v - 0.25), { scale: 8.5 / 8 }))
   return { turn: wall ? FACING[props.facing] : props.rotation * 22.5, faces }
 }
@@ -222,7 +226,8 @@ module.exports = function blockEntity (name, props, open) {
     return { keep: true, turn: FACING[props.facing], faces: [page(3, 8), page(8, 13)] }
   }
   if (name === 'conduit') return { turn: 0, faces: skinBox('entity/conduit/base', [0, 0], [6, 6, 6], [5, 5, 5]) }
-  if (name === 'end_portal') return { turn: 0, faces: plainBox('entity/end_portal/end_portal', [0, 6, 0], [16, 12, 16], [0, 0, 16, 16]) }
+  // only seen from above and below
+  if (name === 'end_portal') return { turn: 0, faces: plainBox('entity/end_portal/end_portal', [0, 6, 0], [16, 12, 16], [0, 0, 16, 16]).filter((f) => f.points.every((p) => p[1] === f.points[0][1])) }
   if (name === 'end_gateway') return { turn: 0, faces: plainBox('entity/end_portal/end_portal', [0, 0, 0], [16, 16, 16], [0, 0, 16, 16]) }
   return null
 }

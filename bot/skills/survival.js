@@ -1,7 +1,7 @@
 const { equipArmor, equip } = require('./inventory')
 const { skyHeight, tryGoto } = require('./move')
 const stats = require('../brain/stats')
-const { HOSTILE, ARCHERS, attack, flee, weapon, threats, fusing, hasShield, armorPieces, release, raise, blocking } = require('./combat')
+const { HOSTILE, ARCHERS, attack, flee, weapon, threats, fusing, hasShield, armorPieces, release, raise, blocking, crowded, atThroat } = require('./combat')
 const hazards = require('./hazards')
 const shelter = require('./shelter')
 const { onLedge } = require('./footing')
@@ -24,7 +24,8 @@ async function eat (ctx) {
   // badly hurt, even food that can upset the stomach beats not healing at all
   const last = bot.health < 10 || bot.food <= 6 ? ['chicken', 'rotten_flesh'] : []
   const food = [...emergency, ...FOODS, ...last].find((n) => ctx.count(n))
-  if (!food) return
+  // not with an enemy at hand, golden apples aside: see meals() in combat.js
+  if (!food || (food !== 'golden_apple' && crowded(bot))) return
   ctx.think(`Eating ${food}`)
   await equip(ctx, food)
   await bot.consume().then(() => stats.add('eaten', food)).catch(() => {})
@@ -34,6 +35,7 @@ async function eat (ctx) {
 function canFight (ctx, list) {
   const { bot } = ctx
   if (!weapon(ctx)) return false
+  if (atThroat(bot)) return true
   // behind a shield a creeper cannot do anything
   if (list[0].name === 'creeper' && hasShield(ctx)) return true
   const armor = armorPieces(ctx)
@@ -60,7 +62,7 @@ async function hide (ctx) {
   const start = Date.now()
   while (!ctx.aborted) {
     // something got in before the lid closed: sitting still would be the end
-    const intruder = Object.values(bot.entities).find((e) => HOSTILE.has(e.name) && e.name !== 'creeper' &&
+    const intruder = atThroat(bot) || Object.values(bot.entities).find((e) => HOSTILE.has(e.name) && e.name !== 'creeper' &&
       e.position.distanceTo(bot.entity.position) < 2.2 && Math.abs(e.position.y - bot.entity.position.y) < 1.5)
     if (intruder && weapon(ctx)) await attack(ctx, intruder, { timeout: 4000, retreatAt: 0 })
     await eat(ctx)
@@ -194,7 +196,7 @@ function install (ctx) {
         } else if (canFight(ctx, list)) {
           const foe = list[0]
           ctx.think(`Fighting off ${foe.name}`)
-          const retreatAt = armorPieces(ctx) >= 3 ? 6 : 8
+          const retreatAt = atThroat(bot) ? 0 : armorPieces(ctx) >= 3 ? 6 : 8
           if (!await attack(ctx, foe, { timeout: 15000, retreatAt }) && bot.health >= retreatAt && !ctx.emergency) {
             // unreachable: leave it alone for a moment
             ctx.blacklist.add(foe.id)

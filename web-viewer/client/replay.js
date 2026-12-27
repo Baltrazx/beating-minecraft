@@ -30,6 +30,7 @@ class Replay {
     view.open()
     view.message({ t: 'world', dimension: data.dimension, generation: 1 })
     for (const column of data.columns) view.world.feed(bytes(column))
+    for (const signs of data.signs ?? []) view.world.feed(signs)
     // the columns are as they were at the death: take back what changed on the way there
     for (let i = this.frames.length - 1; i >= 0; i--) this.undo(this.frames[i].m)
   }

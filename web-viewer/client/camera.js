@@ -161,4 +161,24 @@ class FreeCamera {
   }
 }
 
-module.exports = { FreeCamera }
+// flying with touch: buttons that press the same keys; `pressed` is told first
+function flyPad (pressed) {
+  const pad = document.createElement('div')
+  pad.className = 'pad'
+  for (const [label, code, title] of [['▲', 'KeyW', 'Forward'], ['▼', 'KeyS', 'Back'], ['◀', 'KeyA', 'Left'], ['▶', 'KeyD', 'Right'], ['⤒', 'Space', 'Up'], ['⤓', 'ShiftLeft', 'Down']]) {
+    const key = Object.assign(document.createElement('button'), { type: 'button', textContent: label, ariaLabel: `Fly ${title.toLowerCase()}` })
+    const send = (type) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+    key.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      pressed?.()
+      send('keydown')
+    })
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) key.addEventListener(type, () => send('keyup'))
+    // a long press must not open a menu or select the arrow
+    key.addEventListener('contextmenu', (e) => e.preventDefault())
+    pad.append(key)
+  }
+  return pad
+}
+
+module.exports = { FreeCamera, flyPad }

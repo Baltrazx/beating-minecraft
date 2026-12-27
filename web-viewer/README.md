@@ -115,6 +115,7 @@ old 64×32 layout, it is one of the game's default skins, chosen by UUID as the 
 | `client/items.js`, `client/hands.js` | Held, worn and dropped items; the first person hands |
 | `client/camera.js`, `client/cinematic.js` | The free and the cinematic camera |
 | `client/replay.js`, `server/replay.js` | Playing and recording the last 20 s before a death |
+| `client/hanging.js`, `client/signs.js`, `client/maps.js` | Item frames and paintings, sign text and banner patterns, map pictures |
 | `client/boats.js`, `client/skins.js`, `client/sky.js` | Boats, player skins, sun, moon, stars, clouds, rain and snow |
 | `client/ui/window.js` | The chest, crafting table or villager window the bot has open |
 | `public/` | HTML, CSS, fonts |
@@ -124,8 +125,9 @@ old 64×32 layout, it is one of the game's default skins, chosen by UUID as the 
 ## Limits
 
 - Only bots that report themselves are shown.
-- Paintings and item frames are simplified; sign text and banner patterns are not shown. Capes are
-  not shown.
+- Sign text is drawn in a system font, without the formatting of single words. Banner patterns are
+  shown on placed banners only, not on shields or banners that are held. Maps are shown in item
+  frames only, without their markers, and not in death replays. Capes are not shown.
 - The sky is simplified: flat clouds, no sunrise glow, no lightning flashes. Snow or rain is chosen
   by the biome the bot is in. The paddles of the bot's own boat move when the boat does.
 - A window that is open only for a moment stays on the page for about 1.5 s.

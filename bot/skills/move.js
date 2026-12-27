@@ -96,12 +96,6 @@ async function walk (ctx, goal, deadline, interruptible) {
   }
 }
 
-// Walk to a pathfinder goal. Gives up on timeout, when stuck for good, or when a threat shows up.
-function headInWater (ctx) {
-  const { bot } = ctx
-  return /^(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)$/.test(bot.blockAt(bot.entity.position.offset(0, 1.6, 0))?.name)
-}
-
 // Nothing else may steer while the lungs are empty: any walking or digging would override the
 // swim up.
 async function getAir (ctx) {
@@ -114,6 +108,7 @@ async function getAir (ctx) {
   if (ctx.aborted) throw new ctx.Abort(ctx.aborted)
 }
 
+// Walk to a pathfinder goal. Gives up on timeout, when stuck for good, or when a threat shows up.
 async function goto (ctx, goal, { timeout = 60000, interruptible = true } = {}) {
   await ctx.checkpoint()
   await getAir(ctx)
@@ -289,4 +284,4 @@ async function explore (ctx, distance = 64) {
 
 const NEIGHBOURS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((v) => new Vec3(...v))
 
-module.exports = { getAir, headInWater, goto, near, tryGoto, explore, surface, skyHeight, NEIGHBOURS }
+module.exports = { getAir, goto, near, tryGoto, explore, surface, skyHeight, NEIGHBOURS }

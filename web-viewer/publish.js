@@ -8,6 +8,8 @@
 // Without a running viewer server this does next to nothing. VIEWER=off switches it off.
 const net = require('net')
 const util = require('util')
+const zlib = require('zlib')
+const nbt = require('prismarine-nbt')
 const { Vec3 } = require('vec3')
 const path = require('path')
 const { writeJson, writeChunk } = require('./protocol')
@@ -19,6 +21,7 @@ const OFF = process.env.VIEWER === 'off'
 const ENTITY_RANGE = 64
 const BACKLOG_SKIP = 4 << 20 // a server that does not keep up misses ticks
 const BACKLOG_DROP = 48 << 20
+const MAP_LIMIT = 256 // maps kept to be shown in item frames, 16 KB each
 
 const bot_ = (file) => path.join(__dirname, '..', 'bot', file)
 // parts of the bot that are only reported when the running script uses them: loading them here
@@ -116,6 +119,7 @@ function metaOf (bot, e) {
   if (living & 1) meta.using = true
   if (living & 2) meta.offhand = true
   if (pose === 2) meta.sleeping = true
+  if (shared & 0x80 || pose === 1) meta.gliding = true
   // swimming, or crawling on where there is no room to stand up again
   if (pose === 3) meta.swimming = true
   if (pose === 7) meta.dying = true
@@ -125,7 +129,8 @@ function metaOf (bot, e) {
     meta.color = wool & 15
     if (wool & 16) meta.sheared = true
   }
-  const variant = get('variant')
+  // foxes, rabbits and mooshrooms call theirs the type
+  const variant = get('variant') ?? (/^(fox|rabbit|mooshroom)$/.test(e.name) ? get('type') : undefined)
   if (variant !== undefined) meta.variant = typeof variant === 'object' ? variant.holderId ?? variant.id : variant
   if (get('type_variant') !== undefined) meta.type = get('type_variant')
   if (get('size') !== undefined) meta.size = get('size')
@@ -134,11 +139,38 @@ function metaOf (bot, e) {
     if ((get('flags') ?? 0) & 4) meta.tame = true
     if (Number(get('anger_end_time') ?? -1) > (bot.time?.age ?? 0)) meta.angry = true
   }
+  if (get('chest')) meta.chest = true
+  if (e.name === 'shulker') meta.color = get('color') ?? 16
+  if (e.name === 'enderman' && get('carry_state')) meta.carry = get('carry_state')
   if (get('is_charging')) meta.charging = true
   if (get('is_powered')) meta.powered = true
+  if (get('puff_state')) meta.puff = get('puff_state')
+  // 0 is up and walking, then rolling up, hiding, unrolling
+  if (get('armadillo_state')) meta.roll = Number(get('armadillo_state'))
+  // which way a frame or painting faces (0 down, 1 up, 2 north, 3 south, 4 west, 5 east)
+  if (e.name === 'painting' || e.name.endsWith('item_frame')) meta.facing = get('direction') ?? e.objectData ?? 3
+  if (e.name.endsWith('item_frame') && get('rotation')) meta.turn = get('rotation')
   if (get('paddle_left')) meta.paddleLeft = true
   if (get('paddle_right')) meta.paddleRight = true
   return meta
+}
+
+// what a sign says or a banner shows, from its block entity; null for every other one
+function signOf (tag) {
+  if (!tag) return null
+  try {
+    const value = nbt.simplify(tag)
+    if (value.front_text) {
+      const side = (text) => text && {
+        lines: (text.messages ?? []).slice(0, 4).map((m) => String(plain(m) ?? '').slice(0, 90)),
+        color: text.color ?? 'black',
+        glow: !!text.has_glowing_text
+      }
+      return { front: side(value.front_text), back: side(value.back_text) }
+    }
+    if (value.patterns) return { patterns: value.patterns.slice(0, 16).map((p) => [`${p.pattern?.asset_id ?? p.pattern}`.replace('minecraft:', ''), p.color]) }
+  } catch {} // a broken one is not shown
+  return null
 }
 
 // the skin the server sent for a player, if it did (offline players have none)
@@ -147,7 +179,7 @@ function skinOf (bot, username) {
   return skin?.url ? { url: skin.url, slim: skin.model === 'slim' } : undefined
 }
 
-function entityInfo (bot, e, vehicle) {
+function entityInfo (bot, e, vehicle, paintings) {
   const info = { id: e.id, name: e.name, height: e.height, width: e.width }
   if (e.type === 'player') {
     info.username = e.username
@@ -156,6 +188,14 @@ function entityInfo (bot, e, vehicle) {
   }
   try {
     const meta = metaOf(bot, e)
+    if (e.name === 'painting') {
+      // the variant is a number in the server's registry; the page knows the vanilla order if the
+      // names never passed by here (attached after logging in)
+      const value = e.metadata?.[bot.registry.entitiesByName.painting.metadataKeys.indexOf('painting_variant')]
+      const id = value?.variantId ?? value ?? 0
+      if (paintings[id]) meta.art = paintings[id]
+      else if (typeof id === 'number') meta.artId = id
+    }
     if (Object.keys(meta).length) info.meta = meta
     // saddles have an equipment slot of their own
     if (e.equipment?.[6] || e.equipment?.[7]) (info.meta ||= {}).saddle = true
@@ -165,7 +205,12 @@ function entityInfo (bot, e, vehicle) {
     const name = keys && plain(e.metadata?.[keys.indexOf('custom_name')])
     if (name) info.label = name.slice(0, 40)
     if (vehicle !== undefined) info.vehicle = vehicle
-    if (e.name === 'item_frame' || e.name === 'glow_item_frame') info.item = itemOf(e.metadata?.[keys.indexOf('item')] && bot.registry.items[e.metadata[keys.indexOf('item')].itemId])
+    if (e.name === 'item_frame' || e.name === 'glow_item_frame') {
+      const held = e.metadata?.[keys.indexOf('item')]
+      info.item = itemOf(held && bot.registry.items[held.itemId])
+      const map = held?.components?.find((c) => c.type === 'map_id')
+      if (map) info.map = map.data
+    }
     if (e.name === 'item') info.item = itemOf(e.getDroppedItem())
     if (e.equipment?.some(Boolean)) info.equip = e.equipment.map(itemOf)
     // falling blocks carry their block state in the spawn data
@@ -197,7 +242,9 @@ function createPublisher (port, role) {
   let lastPhysics = 0
   let lastState = ''
   let lastInfo = {}
+  let paintings = [] // the server's painting variants, by number
   let session = null
+  const maps = new Map() // id -> { data, dirty }
 
   const link = createLink(port, () => resync())
 
@@ -224,6 +271,8 @@ function createPublisher (port, role) {
     sent.clear()
     queue.length = 0
     hello()
+    link.send({ t: 'map', reset: true })
+    for (const map of maps.values()) map.dirty = true
     const log = require(bot_('brain/log'))
     if (log.entries.length) link.send({ t: 'thoughts', list: log.entries.slice(-100).map(visible) })
     if (events.length) link.send({ t: 'events', list: events })
@@ -248,6 +297,7 @@ function createPublisher (port, role) {
       try {
         const light = column.dumpLight()
         sendColumn(x, z, column.dump(), light)
+        sendSigns(x, z, Object.entries(column.blockEntities ?? {}).map(([key, tag]) => [...key.split(',').map(Number), tag]))
       } catch {}
     }
   }
@@ -263,6 +313,39 @@ function createPublisher (port, role) {
       masks: [light.skyLightMask, light.blockLightMask, light.emptySkyLightMask, light.emptyBlockLightMask],
       sky: sky.length
     }, [data, ...[...sky, ...block].map((s) => Buffer.from(s))])
+  }
+
+  // signs and banners of a column, or one of them; list: [x and z within the column, y, z, nbt]
+  function sendSigns (x, z, list, one) {
+    const signs = []
+    for (const [lx, y, lz, tag] of list) {
+      const sign = signOf(tag)
+      if (sign) signs.push([x * 16 + lx, y, z * 16 + lz, sign])
+    }
+    if (signs.length) link.send({ t: 'signs', x, z, list: signs, one })
+  }
+
+  // the pictures of maps arrive in pieces: kept whole, and passed on a little later
+  function drawMap (p) {
+    let map = maps.get(p.itemDamage)
+    if (!map) {
+      if (maps.size >= MAP_LIMIT) maps.delete(maps.keys().next().value)
+      maps.set(p.itemDamage, map = { data: Buffer.alloc(16384), dirty: false })
+    }
+    if (!p.columns) return
+    for (let row = 0; row < p.rows; row++) {
+      Buffer.from(p.data).copy(map.data, (p.y + row) * 128 + p.x, row * p.columns, (row + 1) * p.columns)
+    }
+    map.dirty = true
+  }
+
+  function sendMaps () {
+    if (!link.up || link.backlog > BACKLOG_SKIP) return
+    for (const [id, map] of maps) {
+      if (!map.dirty) continue
+      map.dirty = false
+      link.send({ t: 'map', id, data: zlib.deflateSync(map.data).toString('base64') })
+    }
   }
 
   function visible (entry) {
@@ -365,7 +448,7 @@ function createPublisher (port, role) {
     const self = bot?.entity
     if (!self || link.backlog > BACKLOG_SKIP) return
     const { position, yaw, pitch } = self
-    const flags = (self.onGround ? 1 : 0) | (bot.controlState?.sneak ? 2 : 0) | (self.isInWater ? 4 : 0) | (bot.heldItem ? 8 : 0) | (bot.usingHeldItem ? 16 : 0) | (bot.isSleeping ? 32 : 0) | (self.swimming || self.low ? 64 : 0)
+    const flags = (self.onGround ? 1 : 0) | (bot.controlState?.sneak ? 2 : 0) | (self.isInWater ? 4 : 0) | (bot.heldItem ? 8 : 0) | (bot.usingHeldItem ? 16 : 0) | (bot.isSleeping ? 32 : 0) | (self.swimming || self.low ? 64 : 0) | (self.elytraFlying ? 128 : 0)
     const message = { t: 'k', n: tickNumber, p: [round(position.x), round(position.y), round(position.z)], y: round(yaw), x: round(pitch), f: flags }
     if (swung) {
       message.s = 1
@@ -400,7 +483,7 @@ function createPublisher (port, role) {
       // equipment and item stacks arrive after the entity itself, so look again now and then
       // players switch items and raise shields quickly, so they are looked at more often
       if (!known || recheck.delete(e.id) || (tickNumber + e.id) % (e.type === 'player' || e.name.endsWith('boat') || e.name.endsWith('raft') ? 4 : 20) === 0) {
-        const info = entityInfo(bot, e, riding.get(e.id))
+        const info = entityInfo(bot, e, riding.get(e.id), paintings)
         const text = JSON.stringify(info)
         if (!known) sent.set(e.id, known = { key: '', info: '' })
         if (known.info !== text) {
@@ -557,6 +640,7 @@ function createPublisher (port, role) {
         air: bot.oxygenLevel,
         armorPoints: armorPoints(),
         effects: effects(),
+        bosses: (bot.bossBars ?? []).map((b) => ({ title: `${b.title}`, health: b.health, color: b.color })),
         goal: current,
         goalSince: current ? goalSince : null,
         containers: containers(history)
@@ -620,6 +704,17 @@ function createPublisher (port, role) {
       listeners.push(() => emitter.removeListener(event, listener))
     }
     next.setMaxListeners(next.getMaxListeners() + 4) // ours, without a warning
+    // sent once while logging in, before anything else is ready
+    paintings = []
+    maps.clear()
+    if (next._client) {
+      on(next._client, 'map', (packet) => {
+        try { drawMap(packet) } catch {} // a broken one is not shown
+      })
+      on(next._client, 'registry_data', (p) => {
+        if (/painting_variant$/.test(p.id)) paintings = p.entries.map((entry) => entry.key.replace('minecraft:', ''))
+      })
+    }
     let changes = []
     const flush = () => {
       if (changes.length) link.send({ t: 'b', l: changes })
@@ -667,10 +762,19 @@ function createPublisher (port, role) {
       })
       // the plugins have added their calls by now
       listeners.push(wrap(next, 'swingArm', () => { swung = true }))
-      listeners.push(wrap(next, 'attack', (target) => { attacked = target.id; attackedAt = Date.now() }))
+      // attack() swings the arm with a function of its own, not through bot.swingArm
+      listeners.push(wrap(next, 'attack', (target, swing = true) => { swung ||= swing; attacked = target.id; attackedAt = Date.now() }))
       listeners.push(wrap(next, 'placeBlock', (on, face) => { placed = [on.position.x + face.x, on.position.y + face.y, on.position.z + face.z]; placedAt = Date.now() }))
       // forwarding the server's own bytes costs the bot nothing
-      on(client, 'map_chunk', (p) => link.up && sendColumn(p.x, p.z, p.chunkData, p))
+      on(client, 'map_chunk', (p) => {
+        if (!link.up) return
+        sendColumn(p.x, p.z, p.chunkData, p)
+        sendSigns(p.x, p.z, (p.blockEntities ?? []).map((e) => [e.x, e.y, e.z, e.nbtData]))
+      })
+      on(client, 'tile_entity_data', (p) => {
+        const at = p.location
+        if (link.up && at) sendSigns(at.x >> 4, at.z >> 4, [[at.x & 15, at.y, at.z & 15, p.nbtData]], true)
+      })
       on(client, 'update_light', (p) => link.up && sendColumn(p.chunkX, p.chunkZ, Buffer.alloc(0), p, true))
       on(next, 'chunkColumnUnload', (p) => link.up && link.send({ t: 'unload', x: p.x >> 4, z: p.z >> 4 }))
       on(next, 'blockUpdate', (old, block) => {
@@ -695,7 +799,7 @@ function createPublisher (port, role) {
     on(next, 'end', () => { if (bot === next) stop() })
     // bots without physics (or waiting for their first chunks) are still reported
     const idle = setInterval(() => Date.now() - lastPhysics > 400 && tick(4), 200)
-    const often = setInterval(state, 500)
+    const often = setInterval(() => { state(); sendMaps() }, 500)
     const seldom = setInterval(slow, 2000)
     for (const t of [idle, often, seldom]) t.unref()
     unwatch = () => {

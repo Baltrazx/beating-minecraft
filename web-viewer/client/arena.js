@@ -4,10 +4,12 @@
 const { loadAssets } = require('./assets')
 const { View, createRenderer } = require('./view')
 const { perf } = require('./ui/perf')
-const { el, slots, age, stopwatch, DIMENSIONS } = require('./ui/ui')
+const { el, slots, bubbles, age, stopwatch, DIMENSIONS } = require('./ui/ui')
 const { controls } = require('./ui/controls')
 const { createWindow } = require('./ui/window')
+const { bossBars } = require('./ui/boss')
 const { settings } = require('./settings')
+const { flyPad } = require('./camera')
 
 const MODES = { third: '3rd', first: '1st', free: 'Free' }
 const LOOKING = 'Mouse: look · WASD, Space, Shift: fly · Wheel: speed · Esc or F: release'
@@ -37,6 +39,8 @@ function createTile (name) {
   const health = el('span', { className: 'hp' })
   const food = el('span', { className: 'food' })
   const more = el('span', { className: 'more' })
+  const air = el('div', { className: 'air', title: 'Air' })
+  air.hidden = true
   const info = el('div', { className: 'info' })
   const goal = el('div', { className: 'goal' })
   const thought = el('div', { className: 'thought' })
@@ -49,6 +53,8 @@ function createTile (name) {
   const surface = el('div', { className: 'surface' })
   const help = el('div', { className: 'help' })
   const veil = el('div', { className: 'veil' })
+  const boss = el('div', { className: 'boss' })
+  boss.hidden = true
   const tile = { name, root, view: null, state: null, visible: false, mode: 'third', box: null }
   const window_ = createWindow('')
   const buttons = Object.entries(MODES).map(([id, label], n) => el('button', { type: 'button', textContent: label, title: `Camera (key ${n + 1})`, onclick: () => tile.setMode(id) }))
@@ -69,16 +75,9 @@ function createTile (name) {
     arrange()
   }
   const big = el('button', { type: 'button', textContent: 'Full', title: 'Fill the page (double click)', onclick: () => setFull(full === tile ? null : tile) })
-  // flying with touch: the buttons press the same keys
-  const pad = el('div', { className: 'pad' }, ...[['▲', 'KeyW'], ['▼', 'KeyS'], ['◀', 'KeyA'], ['▶', 'KeyD'], ['⤒', 'Space'], ['⤓', 'ShiftLeft']].map(([label, code]) => {
-    const key = el('button', { type: 'button', textContent: label })
-    const send = (type) => window.dispatchEvent(new KeyboardEvent(type, { code }))
-    key.addEventListener('pointerdown', (e) => { e.preventDefault(); selected = tile; send('keydown') })
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) key.addEventListener(type, () => send('keyup'))
-    return key
-  }))
-  root.append(surface, veil,
-    el('div', { className: 'hud' }, el('div', {}, el('b', { textContent: name }), ' ', badge, ' ', health, ' ', food, ' ', more), outdated, info, goal, thought, rows.hotbar, rows.main, rows.worn, effects),
+  const pad = flyPad(() => { selected = tile })
+  root.append(surface, veil, boss,
+    el('div', { className: 'hud' }, el('div', {}, el('b', { textContent: name }), ' ', badge, ' ', health, ' ', food, ' ', more), air, outdated, info, goal, thought, rows.hotbar, rows.main, rows.worn, effects),
     events,
     el('div', { className: 'modes' }, ...buttons, pin, big), window_.node, pad, help)
   tile.setMode(modes.get(name) ?? 'third')
@@ -96,6 +95,7 @@ function createTile (name) {
   const set = (node, value) => { if (node.textContent !== value) node.textContent = value }
   tile.update = (s) => {
     tile.state = s
+    bossBars(boss, s.online ? s.bosses : [])
     root.dataset.status = s.status
     set(badge, `${STATUS[s.status]}${s.silent ? ` ${age(s.silent)}` : ''}`)
     // a bot that is not reporting: what the card says is what it said last
@@ -104,12 +104,14 @@ function createTile (name) {
     // a new run under this name has nothing to show yet: not the last one's numbers
     if (!s.online && !old) {
       for (const node of [health, food, more, info, effects, ...Object.values(rows)]) node.replaceChildren()
+      air.hidden = true
     }
     set(veil, s.status === 'disconnected' ? `Disconnected ${age(s.silent)} ago` : s.status === 'stale' ? `No data for ${age(s.silent)}` : s.status === 'dead' ? 'Dead' : s.online ? '' : 'Connecting…')
     if (s.online) {
       set(health, `${Math.ceil(s.health)} HP`)
       set(food, `${s.food} food`)
-      set(more, [`XP ${s.xp ?? 0}`, s.armorPoints ? `armour ${s.armorPoints}` : '', s.air != null && s.air < 20 ? `air ${Math.max(0, s.air)}/20` : ''].filter(Boolean).join(' · '))
+      set(more, [`XP ${s.xp ?? 0}`, s.armorPoints ? `armour ${s.armorPoints}` : ''].filter(Boolean).join(' · '))
+      bubbles(air, s.air)
       set(info, `${DIMENSIONS[s.dimension] ?? s.dimension} · ${s.pos.join(' ')}`)
       set(effects, (s.effects ?? []).map((e) => `${e.name} ${e.level}`).join(', '))
       slots(rows.hotbar, s.hotbar, s.held)

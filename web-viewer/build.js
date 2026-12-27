@@ -18,7 +18,8 @@ async function buildAssets () {
   const source = assets(version)
   fs.mkdirSync(path.join(out, 'hud'), { recursive: true })
   for (const [from, to] of [['heart/container', 'heart_container'], ['heart/full', 'heart_full'], ['heart/half', 'heart_half'],
-    ['food_empty', 'food_empty'], ['food_full', 'food_full'], ['food_half', 'food_half']]) {
+    ['food_empty', 'food_empty'], ['food_full', 'food_full'], ['food_half', 'food_half'],
+    ['armor_empty', 'armor_empty'], ['armor_full', 'armor_full'], ['armor_half', 'armor_half']]) {
     fs.copyFileSync(source.find(`gui/sprites/hud/${from}.png`), path.join(out, 'hud', `${to}.png`))
   }
   fs.mkdirSync(path.join(out, 'misc'), { recursive: true })
@@ -33,7 +34,7 @@ async function buildAssets () {
 
 async function main () {
   if (process.argv.includes('--assets') || !fs.existsSync(path.join(out, 'mobs.json')) || !fs.existsSync(path.join(out, 'items3d.json'))) await buildAssets()
-  else if (!fs.existsSync(path.join(out, 'game.json'))) await require('./build/extras')(out, version)
+  else if (!fs.existsSync(path.join(out, 'hanging.json')) || !fs.existsSync(path.join(out, 'hud', 'air.png')) || !fs.existsSync(path.join(out, 'game', 'entity', 'banner'))) await require('./build/extras')(out, version)
   await esbuild.build({
     entryPoints: { dashboard: path.join(__dirname, 'client/dashboard.js'), arena: path.join(__dirname, 'client/arena.js'), worker: path.join(__dirname, 'client/worker.js') },
     outdir: dist,

@@ -23,6 +23,7 @@ const WEB_HOST = mode === 'arena' ? '127.0.0.1' : config.webHost
 const RADIUS = Number(env.VIEW_DISTANCE || (mode === 'arena' ? 5 : config.viewDistance))
 const MAX_VIEWERS = mode === 'arena' ? 40 : 20
 const MAX_SOCKETS = 600 // two per visible bot plus one per page, only a guard against floods
+const MAX_MAPS = 256
 const dist = path.resolve(env.DIST_DIR || path.join(__dirname, 'dist'))
 
 const bots = new Map() // name ('' for the dashboard's bot) -> Bot
@@ -46,6 +47,7 @@ class Bot {
     this.thoughts = []
     this.events = []
     this.debug = null
+    this.maps = new Map() // id -> message, pictures of maps in item frames
     this.seen = Date.now() // when the bot last reported
     this.gone = null // since when its connection is gone
     this.state = { online: false }
@@ -64,6 +66,7 @@ class Bot {
     this.events = []
     this.info = {}
     this.debug = null
+    this.maps.clear()
     this.window = null
     this.tick = null
     this.entities.clear()
@@ -103,9 +106,19 @@ class Bot {
       case 'dead':
       case 'crack':
         this.recorder?.note(m, this.world)
+        if (m.t === 'dead' && m.id === -1) this.down = true
         // the bot itself: the terrain is still the one it died in
         if (m.t === 'dead' && m.id === -1) this.recorder?.save(this.world).catch((err) => console.log(`Replay not saved: ${err.code ?? err.message}`))
         return this.relay(raw.toString())
+      case 'map':
+        if (m.reset) this.maps.clear()
+        else {
+          if (!this.maps.has(m.id) && this.maps.size >= MAX_MAPS) this.maps.delete(this.maps.keys().next().value)
+          this.maps.set(m.id, raw.toString())
+        }
+        return this.relay(raw.toString())
+      case 'signs':
+        return this.world.setSigns(m.x, m.z, m.list, m.one)
       case 'debug':
         this.debug = raw.toString()
         return this.relay(this.debug)
@@ -143,6 +156,11 @@ class Bot {
         if (m.state.skin) m.state.skin = skins.register(m.state.skin)
         this.state = m.state
         if (m.state.online) this.recorder?.note(m, this.world)
+        // respawning in the same world sends nothing else: the pictures have to get up again
+        if (this.down && m.state.online && m.state.health > 0) {
+          this.down = false
+          this.relay(JSON.stringify({ t: 'alive', id: -1 }))
+        }
         // a window that is open for a moment only: the arena's list goes out twice a second
         if (m.state.window) this.window = { value: m.state.window, at: Date.now() }
         if (mode === 'dashboard') broadcast({ t: 'state', state: m.state })
@@ -337,6 +355,7 @@ function live (ws, bot) {
   const snapshot = bot.snapshot()
   if (snapshot) json(ws, snapshot)
   if (bot.debug) send(ws, bot.debug)
+  for (const map of bot.maps.values()) send(ws, map)
   bot.live.add(ws)
   ws.on('close', () => bot.live.delete(ws))
 }
@@ -402,6 +421,8 @@ function watch (ws, bot, wanted) {
       for (const [, key, entry] of wanted) {
         if (ws.bufferedAmount > 1 << 20 || Date.now() - start > 30) break
         send(ws, bot.world.pack(entry))
+        const signs = bot.world.signs(entry)
+        if (signs) json(ws, signs)
         // lids that are open in this column
         for (const lid of bot.world.lids) {
           const p = lid.split(',').map(Number)

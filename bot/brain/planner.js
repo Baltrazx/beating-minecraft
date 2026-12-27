@@ -103,7 +103,7 @@ async function run (ctx) {
       weapon(ctx) && !food.defer(ctx)
     const open = (g) => !g.done(ctx) && !skipped.has(g.id) && !g.defer?.(ctx)
     // a goal the bot just got stuck on goes last
-    const goal = starving ? food : goalList.find((g) => open(g) && !stall.deferred(g.id)) || goalList.find(open)
+    const goal = starving ? food : goalList.find((g) => open(g) && (!stall.deferred(g.id) || g.ready?.(ctx))) || goalList.find(open)
     update(ctx, goal?.id, skipped)
     if (!goal) {
       ctx.think('All goals reached.')
@@ -146,6 +146,11 @@ async function run (ctx) {
         continue
       }
       if (err instanceof ctx.Abort) return
+      // not a failure: the food goal is due now and goes first
+      if (err.hungry) {
+        ctx.think('Almost out of food, getting some before I dig on')
+        continue
+      }
       stall.failed(ctx, goal, err)
       failures[goal.id] = (failures[goal.id] || 0) + 1
       ctx.log.warn(`${goal.title}: ${err.message} (attempt ${failures[goal.id]})`)

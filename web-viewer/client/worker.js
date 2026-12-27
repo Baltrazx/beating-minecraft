@@ -126,6 +126,8 @@ class World {
     else if (m.t === 'unload') for (const [x, z] of m.columns) this.remove(x, z)
     else if (m.t === 'b') this.change(m.l)
     else if (m.t === 'lid') this.lid(m.p, m.open)
+    // drawn by the page itself
+    else if (m.t === 'signs') postMessage({ type: 'signs', id: this.id, x: m.x, z: m.z, list: m.list })
   }
 
   // an open chest is drawn as a state of its own

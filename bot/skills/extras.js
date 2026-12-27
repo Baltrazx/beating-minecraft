@@ -4,6 +4,7 @@ const bed = require('./bed')
 const torches = require('./torches')
 const durability = require('./durability')
 const { loot } = require('./loot')
+const { packUpTable } = require('./craft')
 
 // stages in the Overworld that can bear an interruption; not while the portal is being built
 const ROAMING = ['wood', 'stone', 'food', 'iron', 'goldboots', 'armor', 'diamonds', 'eyes', 'stronghold', 'archery']
@@ -25,7 +26,18 @@ async function tick (ctx) {
   ctx.extra = true
   try {
     await guard(ctx, 'Spare gear', () => durability.swap(ctx))
-    if (bot.game.dimension.replace('minecraft:', '') !== 'overworld') return
+    if (bot.game.dimension.replace('minecraft:', '') !== 'overworld') {
+      // a goal in the Nether takes very long: a broken pickaxe cannot wait for its end
+      if (/nether/.test(bot.game.dimension)) {
+        await guard(ctx, 'New pickaxe', async () => {
+          const picks = () => ctx.count(/_pickaxe$/)
+          const had = picks()
+          await durability.restock(ctx)
+          if (picks() > had) await packUpTable(ctx)
+        })
+      }
+      return
+    }
     await guard(ctx, 'Home bed', () => bed.abandon(ctx))
     await guard(ctx, 'Home bed', () => bed.settle(ctx))
     if (!ROAMING.includes(ctx.goalId)) return

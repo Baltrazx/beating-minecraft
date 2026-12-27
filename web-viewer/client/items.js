@@ -236,7 +236,7 @@ async function shapeOf (assets, name, index, owner) {
 
 // the display transform of a model: translation, rotation, scale; mirrored for the left hand
 function displayMatrix (model, context, left) {
-  const key = context === 'ground' || context === 'head' ? context : `${context}_${left ? 'lefthand' : 'righthand'}`
+  const key = context === 'ground' || context === 'head' || context === 'fixed' ? context : `${context}_${left ? 'lefthand' : 'righthand'}`
   const [rx, ry, rz, tx, ty, tz, sx, sy, sz] = model.d[key] || model.d[`${context}_righthand`] || [0, 0, 0, 0, 0, 0, 1, 1, 1]
   const side = left ? -1 : 1
   const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx * Math.PI / 180, side * ry * Math.PI / 180, side * rz * Math.PI / 180, 'XYZ'))
@@ -335,7 +335,8 @@ function armShape (bone) {
 }
 
 // Put an item into one hand of a model, as the game does for players and zombie-like mobs.
-function grip (model, left, held) {
+// A baby with a shape of its own has small limbs: what it holds and wears has to shrink to them.
+function grip (model, left, held, baby) {
   const bone = model.bones[left ? 'leftarm' : 'rightarm']
   if (!bone) return null
   const [px, py, pz] = bone.pivot
@@ -345,14 +346,34 @@ function grip (model, left, held) {
   const x = arm ? (arm.min.x + arm.max.x) / 2 - (px - side) : 0
   const y = arm ? Math.round(arm.min.y - (py - 10)) : 0
   const matrix = chain(move(px + x, py + y, pz), resize(1, -1, 1), spin('X', -90), spin('Y', 180), move(side, 2, -10))
+  if (baby && arm) {
+    // half the size, around the end of the arm
+    const end = [(arm.min.x + arm.max.x) / 2, arm.min.y, (arm.min.z + arm.max.z) / 2]
+    matrix.premultiply(chain(move(...end), resize(0.5, 0.5, 0.5), move(...end.map((n) => -n))))
+  }
   return holder(bone, matrix, held.object)
 }
 
+// the box of the biggest cube of a bone: the limb itself, not its ears or overlays
+function limb (bone) {
+  let best = null
+  let most = 0
+  bone.content.children[0]?.traverse((node) => {
+    if (!node.isMesh) return
+    node.geometry.computeBoundingBox()
+    const size = node.geometry.boundingBox.getSize(new THREE.Vector3())
+    const volume = size.x * size.y * size.z
+    if (volume > most) [best, most] = [node.geometry.boundingBox, volume]
+  })
+  return best
+}
+
 // a block or a head of something worn as a hat
-function crown (model, held) {
+function crown (model, held, baby) {
   const bone = model.bones.head
   if (!bone) return null
   const matrix = chain(move(...bone.pivot), resize(1, -1, 1), move(0, -4, 0), spin('Y', 180), resize(0.625, -0.625, -0.625))
+  if (baby) matrix.premultiply(chain(move(...bone.pivot), resize(0.75, 0.75, 0.75), move(...bone.pivot.map((n) => -n))))
   return holder(bone, matrix, held.object)
 }
 
@@ -368,10 +389,46 @@ const PARTS = [
   { layer: 'humanoid_leggings', cubes: [chest(0.5), leg('rightleg', -1.9, 0.4), leg('leftleg', 1.9, 0.39)] },
   { layer: 'humanoid', cubes: [leg('rightleg', -1.9, 0.9), leg('leftleg', 1.9, 0.89)] }
 ]
+// the elytra's two wings, hung at the shoulders; folded, unless the wearer sneaks or glides
+// one wing; the other is its mirror image
+const WING = { origin: [-5, 4, 2], size: [10, 20, 2], uv: [22, 0], inflate: 1 }
+function spread (meshes, sneaking, flying) {
+  // flying: 0 for folded, as standing or sneaking, to 1 for wide open
+  const open = Number(flying) || 0
+  const [fx, fz] = sneaking ? [0.7, 0.78] : [0.26, 0.26]
+  const [x, z] = [fx + (0.35 - fx) * open, fz + (1.5 - fz) * open]
+  for (const mesh of meshes) mesh.parent.rotation.set(-x, 0, z * mesh.userData.wing, 'ZYX')
+}
+
+function elytra (model, baby) {
+  const bone = model.bones.body
+  if (!bone) return []
+  const look = modelMaterial('assets/game/entity/equipment/wings/elytra.png')
+  // a baby's body is smaller than the one the wings are made for
+  const body = baby && limb(bone)
+  const scale = body ? (body.max.y - body.min.y) / 12 : 1
+  const meshes = [1, -1].map((side) => {
+    const pivot = [5 * side, 24, 2]
+    const mesh = new THREE.Mesh(cubeGeometry(WING, { mirror: true }, 64, 32), look)
+    mesh.position.set(-pivot[0], -pivot[1], -pivot[2])
+    mesh.scale.x = side
+    mesh.userData.wing = side
+    const hinge = new THREE.Group()
+    hinge.position.fromArray(pivot)
+    if (body) hinge.position.set((body.min.x + body.max.x) / 2 + pivot[0] * scale, body.max.y, body.max.z)
+    hinge.scale.setScalar(scale)
+    hinge.add(mesh)
+    bone.content.add(hinge)
+    return mesh
+  })
+  spread(meshes)
+  return meshes
+}
+
 const isArmor = (item) => /_(helmet|chestplate|leggings|boots)$/.test(item || '')
 
 // armor: [head, chest, legs, feet] item names; returns the added meshes
-function wear (model, armor) {
+function wear (model, armor, baby) {
   const meshes = []
   PARTS.forEach(({ layer, cubes }, i) => {
     const item = armor[i]
@@ -384,11 +441,20 @@ function wear (model, armor) {
       if (!bone) continue
       // left limbs use the right limb's texture, mirrored
       const mesh = new THREE.Mesh(cubeGeometry(cube, { mirror }, 64, 32), look)
+      // stretched from the grown-up's limb onto the baby's
+      const to = baby && limb(bone)
+      if (to) {
+        mesh.geometry.computeBoundingBox()
+        const from = mesh.geometry.boundingBox
+        mesh.scale.copy(to.getSize(new THREE.Vector3())).divide(from.getSize(new THREE.Vector3())).multiplyScalar(1.08)
+        mesh.position.copy(to.getCenter(new THREE.Vector3())).sub(from.getCenter(new THREE.Vector3()).multiply(mesh.scale))
+      }
       bone.content.add(mesh)
       meshes.push(mesh)
     }
   })
+  if (armor[1] === 'elytra') meshes.push(...elytra(model, baby))
   return meshes
 }
 
-module.exports = { buildItem, grip, crown, wear, isArmor, useKind, useHand, variantOf, entityBoxes, blockMesh, blockState }
+module.exports = { buildItem, grip, crown, wear, spread, isArmor, useKind, useHand, variantOf, entityBoxes, blockMesh, blockState }

@@ -7,7 +7,8 @@ const { assets, patch, colorOf, chestSkin } = require('./assets')
 const SIZE = 48
 const COLUMNS = 32
 const NOT_CUBE = /door|slab|stairs|fence|wall|bed$|chest|pane|bars|ladder|anvil|torch|head|skull|cactus|hopper|cauldron/
-const HEADS = { skeleton: 'skeleton/skeleton', wither_skeleton: 'skeleton/wither_skeleton', zombie: 'zombie/zombie', creeper: 'creeper/creeper', player: 'zombie/zombie', piglin: 'piglin/piglin', dragon: 'enderdragon/dragon' }
+const HEADS = { skeleton: 'skeleton/skeleton', wither_skeleton: 'skeleton/wither_skeleton', zombie: 'zombie/zombie', creeper: 'creeper/creeper', player: 'player/wide/steve', piglin: 'piglin/piglin', dragon: 'enderdragon/dragon' }
+const DYES = { white: '#f9fffe', orange: '#f9801d', magenta: '#c74ebd', light_blue: '#3ab3da', yellow: '#fed83d', lime: '#80c71f', pink: '#f38baa', gray: '#474f52', light_gray: '#9d9d97', cyan: '#169c9c', purple: '#8932b8', blue: '#3c44aa', brown: '#835432', green: '#5e7c16', red: '#b02e26', black: '#1d1d21' }
 
 // The inventory picture of a model of boxes: its `gui` transform, seen from the front.
 const CORNERS = [
@@ -141,7 +142,26 @@ module.exports = async function buildIcons (out, version, models) {
     return canvas
   }
 
+  // a cloth of the dye's colour hanging from a bar on a pole
+  function banner (color) {
+    const canvas = createCanvas(SIZE, SIZE)
+    const g = canvas.getContext('2d')
+    g.fillStyle = '#7a5c36'
+    g.fillRect(22, 3, 4, 43)
+    g.fillRect(11, 3, 26, 4)
+    g.fillStyle = color
+    g.fillRect(13, 7, 22, 33)
+    g.fillStyle = 'rgba(0,0,0,.2)'
+    g.fillRect(31, 7, 4, 33)
+    return canvas
+  }
+
   async function standIn (name) {
+    if (/_banner$/.test(name)) return banner(DYES[colorOf(name)])
+    if (name === 'heavy_core') {
+      const img = await source.image('blocks/heavy_core')
+      return img && cube(name, patch(img, [0, 0, 8, 8, 0, 0, 16, 16]), patch(img, [0, 8, 8, 8, 0, 0, 16, 16]), patch(img, [8, 8, 8, 8, 0, 0, 16, 16]))
+    }
     if (/_bed$/.test(name)) {
       const img = await source.image(`entity/bed/${colorOf(name)}`)
       const top = patch(img, [6, 6, 16, 16, 0, 0, 16, 7], [6, 28, 16, 16, 0, 7, 16, 9])
@@ -159,6 +179,8 @@ module.exports = async function buildIcons (out, version, models) {
     if (head && HEADS[head]) {
       const img = await source.image(`entity/${HEADS[head]}`)
       if (!img) return null
+      // the dragon's head is elsewhere in its big skin
+      if (head === 'dragon') return cube(name, patch(img, [128, 30, 16, 16, 0, 0, 16, 16]), patch(img, [128, 46, 16, 16, 0, 0, 16, 16]), patch(img, [112, 46, 16, 16, 0, 0, 16, 16]))
       const face = patch(img, [8, 8, 8, 8, 0, 0, 16, 16])
       return cube(name, patch(img, [8, 0, 8, 8, 0, 0, 16, 16]), face, patch(img, [0, 8, 8, 8, 0, 0, 16, 16]))
     }
@@ -175,6 +197,11 @@ module.exports = async function buildIcons (out, version, models) {
   }
 
   async function icon (name) {
+    // their item models show nothing by themselves
+    if (/_banner$/.test(name) || name === 'heavy_core') {
+      const canvas = await standIn(name)
+      if (canvas) return { canvas }
+    }
     const made = models.models[models.items[name]?.gui ?? models.items[name]?.idle]
     if (made?.e) return { canvas: render(made, models.sheet, models.columns), cube: true }
     if (made?.c !== undefined) {

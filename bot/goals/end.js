@@ -1,20 +1,26 @@
+const fs = require('fs')
+const path = require('path')
 const { Vec3 } = require('vec3')
-const { goto, near, tryGoto, explore, surface } = require('../skills/move')
-const { shore, watchLava } = require('../skills/lava')
-const { collect, pickup, dig } = require('../skills/dig')
-const { craft, ensureSticks, packUpTable } = require('../skills/craft')
-const { placeNearby } = require('../skills/build')
-const { equip } = require('../skills/inventory')
-const { attack } = require('../skills/combat')
+const { dataDir } = require('../config')
+const torches = require('../skills/torches')
+const bed = require('../skills/bed')
+const portalRoom = require('../skills/portalroom')
+const { goto, near, tryGoto, surface } = require('../skills/move')
+const { shore } = require('../skills/lava')
+const { pickup } = require('../skills/dig')
+const { craft, packUpTable } = require('../skills/craft')
+const { equip, best } = require('../skills/inventory')
 const { cobble, rethrowAbort } = require('./overworld')
+const { FOODS } = require('../skills/survival')
 const { toOverworld } = require('./nether')
 const { slay } = require('./dragon')
 
 async function eyes (ctx) {
   await toOverworld(ctx)
-  const missing = 13 - ctx.count('ender_eye')
+  const { EYE_PARTS } = require('.') // loaded late: the goals list builds on this file
+  const missing = EYE_PARTS - ctx.count('ender_eye')
   while (ctx.count('blaze_powder') < missing && ctx.count('blaze_rod')) await craft(ctx, 'blaze_powder', 2)
-  while (ctx.count('ender_eye') < 13 && ctx.count('blaze_powder') && ctx.count('ender_pearl')) await craft(ctx, 'ender_eye')
+  while (ctx.count('ender_eye') < EYE_PARTS && ctx.count('blaze_powder') && ctx.count('ender_pearl')) await craft(ctx, 'ender_eye')
   await packUpTable(ctx)
 }
 
@@ -86,7 +92,7 @@ async function ashore (ctx) {
 }
 
 // Far travel in legs the pathfinder can plan, sidestepping what it cannot get through.
-async function travelXZ (ctx, x, z) {
+async function travelXZ (ctx, x, z, where = 'the stronghold') {
   const { bot } = ctx
   let failures = 0
   for (let leg = 0; leg < 200; leg++) {
@@ -105,7 +111,7 @@ async function travelXZ (ctx, x, z) {
     }
     if (failures && bot.entity.isInWater) await ashore(ctx)
     await surface(ctx) // caves lead nowhere over a long way
-    ctx.think(`Heading to the stronghold, ${Math.round(flat)} blocks left`)
+    ctx.think(`Heading to ${where}, ${Math.round(flat)} blocks left`)
     await tryGoto(ctx, new ctx.goals.GoalNearXZ(tx, tz, 6), { timeout: 60000 })
     const left = Math.hypot(x - bot.entity.position.x, z - bot.entity.position.z)
     failures = flat - left < 8 ? failures + 1 : 0
@@ -142,7 +148,7 @@ async function locate (ctx) {
   }
 }
 
-async function findStronghold (ctx) {
+async function stronghold (ctx) {
   await toOverworld(ctx)
   let frame = findFrame(ctx)
   let target = ctx.memory.get('strongholdXZ')
@@ -174,70 +180,11 @@ async function findStronghold (ctx) {
   ctx.memory.set('endPortal', [p.x, p.y, p.z])
 }
 
-// The way there and down to the portal leads through caves, lakes and past lava.
-async function watched (ctx, stage) {
-  const stop = watchLava(ctx)
-  try {
-    await stage(ctx)
-  } finally {
-    stop()
-  }
-}
-
-const stronghold = (ctx) => watched(ctx, findStronghold)
-
-// Gravel drops flint only now and then. There are not hundreds of gravel blocks at hand, so put
-// the same ones down and dig them again.
-async function flint (ctx, n) {
-  for (let tries = 0; tries < 40 * n && ctx.count('flint') < n; tries++) {
-    await ctx.checkpoint()
-    if (!ctx.count('gravel')) {
-      await collect(ctx, ['gravel'], ['gravel', 'flint'], ctx.count(['gravel', 'flint']) + 1, { depth: 50 })
-      continue
-    }
-    await dig(ctx, await placeNearby(ctx, 'gravel'))
-    await pickup(ctx)
-  }
-  if (ctx.count('flint') < n) throw new Error('Not enough flint')
-}
-
-async function archery (ctx) {
-  const { bot } = ctx
-  await toOverworld(ctx)
-  const hunt = async (mob, drop, n) => {
-    for (let i = 0; i < 60 && ctx.count(drop) < n; i++) {
-      await ctx.checkpoint()
-      const e = bot.nearestEntity((x) => x.name === mob && !ctx.blacklist.has(x.id) && x.position.distanceTo(bot.entity.position) < 48)
-      if (!e) {
-        ctx.think(`Looking for ${mob} for ${drop}`)
-        await explore(ctx)
-        continue
-      }
-      if (!await attack(ctx, e)) ctx.blacklist.add(e.id)
-      await pickup(ctx, 10)
-    }
-    if (ctx.count(drop) < n) throw new Error(`Not enough ${drop}`)
-  }
-  if (!ctx.has('bow')) {
-    await hunt('spider', 'string', 3)
-    await ensureSticks(ctx, 3)
-    await craft(ctx, 'bow')
-  }
-  if (ctx.count('arrow') < 64) {
-    const batches = Math.ceil((64 - ctx.count('arrow')) / 4)
-    if (ctx.count('feather') < batches) await hunt('chicken', 'feather', batches)
-    await flint(ctx, batches)
-    await ensureSticks(ctx, batches)
-    await craft(ctx, 'arrow', batches * 4)
-  }
-  await packUpTable(ctx)
-}
-
 const framesNear = (ctx) => ctx.bot.findBlocks({ matching: ctx.mcData.blocksByName.end_portal_frame.id, maxDistance: 24, count: 12 })
 
 // The closest spot to `near` with solid land around it: from under a lake or the sea the
 // pathfinder cannot dig down, and a shaft would only flood.
-function dryLand (ctx, near) {
+function dryLand (ctx, near, centre = near, radius = 96) {
   const { bot } = ctx
   const top = (x, z) => {
     for (let y = 140; y > 40; y--) {
@@ -251,8 +198,12 @@ function dryLand (ctx, near) {
     return null
   }
   const spots = []
-  for (let dx = -96; dx <= 96; dx += 6) {
-    for (let dz = -96; dz <= 96; dz += 6) spots.push([near.x + dx, near.z + dz, Math.hypot(dx, dz)])
+  for (let dx = -radius; dx <= radius; dx += 6) {
+    for (let dz = -radius; dz <= radius; dz += 6) {
+      const x = Math.floor(centre.x) + dx
+      const z = Math.floor(centre.z) + dz
+      spots.push([x, z, Math.hypot(x - near.x, z - near.z)])
+    }
   }
   spots.sort((a, b) => a[2] - b[2])
   for (const [x, z] of spots) {
@@ -260,6 +211,24 @@ function dryLand (ctx, near) {
     const heights = [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].map(([i, j]) => top(x + i, z + j))
     if (heights.every((y) => y !== null)) return new Vec3(x, heights[0] + 1, z)
   }
+}
+
+// Ground to dig down from. A stronghold under the sea has none close by: then look farther out,
+// all round, and tunnel back under the sea bed.
+async function findLand (ctx, saved) {
+  const known = ctx.memory.get('strongholdLand')
+  if (known && !ctx.blacklist.has(`d${known[0]},${known[2]}`)) return new Vec3(...known)
+  let land = dryLand(ctx, saved, saved, 160)
+  for (let r = 150; !land && r <= 450; r += 150) {
+    for (let i = 0; i < 8 && !land; i++) {
+      await ctx.checkpoint()
+      ctx.think('Looking for dry land to dig down from')
+      await travelXZ(ctx, Math.round(saved.x + Math.cos(i * Math.PI / 4) * r), Math.round(saved.z + Math.sin(i * Math.PI / 4) * r), 'dry land')
+      land = dryLand(ctx, saved, ctx.bot.entity.position, 96)
+    }
+  }
+  if (land) ctx.memory.set('strongholdLand', [land.x, land.y, land.z])
+  return land
 }
 
 // Walk down to the portal room in several attempts: silverfish and dead ends interrupt.
@@ -274,11 +243,12 @@ async function toPortalRoom (ctx) {
   for (let i = 0; i < 60 && !there(); i++) {
     await ctx.checkpoint()
     const me = bot.entity.position
-    const deep = me.y < 45
+    // sunk in the sea is not underground yet
+    const deep = me.y < 45 && !bot.entity.isInWater
     if (!deep && !land) {
-      land = dryLand(ctx, saved)
+      land = await findLand(ctx, saved)
       if (!land) {
-        await travelXZ(ctx, saved.x, saved.z)
+        throw new Error('No dry land anywhere near the stronghold')
       } else {
         await travelXZ(ctx, land.x, land.z)
         await tryGoto(ctx, new ctx.goals.GoalNear(land.x, land.y, land.z, 1), { timeout: 30000 })
@@ -295,6 +265,7 @@ async function toPortalRoom (ctx) {
     if (stuck >= 3) {
       // no way down from here, try other ground
       if (land) ctx.blacklist.add(`d${land.x},${land.z}`)
+      ctx.memory.set('strongholdLand', null)
       land = null
       stuck = 0
       if (deep) await tryGoto(ctx, new ctx.goals.GoalNear(saved.x, saved.y + 1, saved.z, 5), { timeout: 180000 })
@@ -346,18 +317,132 @@ async function stepIntoPortal (ctx) {
   throw new Error('Did not get through the portal')
 }
 
-const enterEnd = (ctx) => watched(ctx, walkIntoEnd)
+const BLOCKS = ['cobblestone', 'cobbled_deepslate', 'dirt', 'end_stone', 'netherrack', 'blackstone', 'basalt']
 
-async function walkIntoEnd (ctx) {
+// Is there a home bed close to the End portal?
+function bedAtPortal (ctx) {
+  const at = ctx.memory.get('spawnBed')
+  const portal = ctx.memory.get('endPortal')
+  if (!at || !portal || new Vec3(...at).distanceTo(new Vec3(...portal)) > 32) return false
+  // out of sight it is taken to be there still
+  const block = ctx.bot.blockAt(new Vec3(...at))
+  return !block || bed.BED.test(block.name)
+}
+
+// The bed for that is got on the way there, while still on the surface.
+async function packBed (ctx) {
+  if (bedAtPortal(ctx) || ctx.item(bed.BED)) return
+  // already down there: no climbing out for sheep, only what the pockets give
+  const portal = ctx.memory.get('endPortal')
+  const me = ctx.bot.entity.position
+  if (portal && me.y < 45 && Math.hypot(me.x - portal[0], me.z - portal[2]) < 48) return bed.craftBed(ctx)
+  // one try: sheep are not worth a second long walk
+  if (ctx.memory.get('noBed')) return
+  if (!await bed.fetchBed(ctx, { seconds: 180 }).catch(rethrowAbort(ctx))) {
+    ctx.memory.set('noBed', true)
+    ctx.log.warn('No bed for the portal room: a death in the End leads back to the old spawn')
+  }
+}
+
+// A dry, lava-free place for the bed around the portal.
+function bedSpots (ctx) {
+  const { bot } = ctx
+  const portal = new Vec3(...ctx.memory.get('endPortal'))
+  const name = (p) => bot.blockAt(p)?.name
+  const free = (p) => /^(air|cave_air)$/.test(name(p))
+  const floor = (p) => bot.blockAt(p)?.boundingBox === 'block' && !/magma|spawner|end_portal|infested|stairs|_slab|iron_bars|_bed$/.test(name(p))
+  const dry = (p) => {
+    for (let x = -3; x <= 3; x++) {
+      for (let z = -3; z <= 3; z++) {
+        for (let y = -2; y <= 2; y++) if (/lava|water/.test(name(p.offset(x, y, z)) || 'lava')) return false
+      }
+    }
+    return true
+  }
+  const spots = []
+  for (let x = -14; x <= 14; x++) {
+    for (let z = -14; z <= 14; z++) {
+      for (let y = -4; y <= 3; y++) {
+        const p = portal.offset(x, y, z)
+        if (!free(p) || !free(p.offset(0, 1, 0)) || !floor(p.offset(0, -1, 0))) continue
+        // room for both halves next to each other
+        if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, k]) => free(p.offset(i, 0, k)) && floor(p.offset(i, -1, k)))) continue
+        if (dry(p)) spots.push(p)
+      }
+    }
+  }
+  return spots.sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))
+}
+
+// Respawn point next to the portal: whatever happens in the End, the bot is back here.
+async function portalBed (ctx) {
+  const { bot } = ctx
+  if (ctx.dimension() !== 'overworld' || bedAtPortal(ctx) || !ctx.item(bed.BED)) return
+  let tried = 0
+  for (const spot of bedSpots(ctx)) {
+    if (tried >= 4) break
+    if (!await tryGoto(ctx, new ctx.goals.GoalNear(spot.x, spot.y, spot.z, 1), { timeout: 30000 })) continue
+    if (bot.entity.position.distanceTo(spot) > 3) continue
+    tried++
+    if (await bed.makeHome(ctx, 'next to the End portal')) return
+  }
+  ctx.log.warn('No safe place for a bed by the End portal')
+}
+
+async function enterEnd (ctx) {
   await toOverworld(ctx)
   await cobble(ctx, 128)
+  await packBed(ctx)
   await toPortalRoom(ctx)
+  await portalRoom.seal(ctx)
+  await portalBed(ctx)
+  // building up to the caged crystals takes some sixty blocks, and the way here used some up
+  if (ctx.count(BLOCKS) < 96) await cobble(ctx, 96)
   await fillFrames(ctx)
   await stepIntoPortal(ctx)
   await ctx.sleep(3000)
 }
 
+// While this file exists the bot does not go into the End: it breaks the silverfish spawner in
+// the portal room and waits there. Removing the file lets it go on, without a restart.
+const HOLD = path.join(dataDir, 'hold-end')
+
+async function waitAtPortal (ctx) {
+  const { bot, mcData } = ctx
+  await toOverworld(ctx)
+  await packBed(ctx)
+  await toPortalRoom(ctx)
+  const spawner = bot.findBlock({ matching: mcData.blocksByName.spawner.id, maxDistance: 24 })
+  if (spawner) {
+    ctx.think('Breaking the silverfish spawner')
+    await goto(ctx, new ctx.goals.GoalNear(spawner.position.x, spawner.position.y, spawner.position.z, 3), { timeout: 60000 })
+    const pickaxe = best(ctx, 'pickaxe')
+    if (pickaxe) await bot.equip(pickaxe, 'hand')
+    await bot.dig(bot.blockAt(spawner.position))
+  }
+  await portalRoom.seal(ctx)
+  await portalBed(ctx)
+  ctx.think('Waiting in the portal room until the dragon fight is ready')
+  ctx.holding = true
+  try {
+    while (fs.existsSync(HOLD)) {
+      await ctx.checkpoint()
+      // out of food: the planner goes and gets some, then the bot comes back here
+      if (bot.food <= 10 && !ctx.count(FOODS)) throw Object.assign(new Error('Almost out of food'), { hungry: true })
+      // shut again after anything broke through (or the bot itself went out for food)
+      await portalRoom.seal(ctx)
+      await torches.light(ctx).catch(rethrowAbort(ctx))
+      await ctx.sleep(5000)
+    }
+  } finally {
+    ctx.holding = false
+  }
+}
+
 async function dragon (ctx) {
+  // geared up again (see the goals list)
+  ctx.memory.set('rearm', null)
+  if (ctx.dimension() !== 'end' && fs.existsSync(HOLD)) await waitAtPortal(ctx)
   if (ctx.dimension() !== 'end') await enterEnd(ctx)
   // leave the arrival platform towards the main island
   if (Math.hypot(ctx.bot.entity.position.x, ctx.bot.entity.position.z) > 60) {
@@ -366,4 +451,4 @@ async function dragon (ctx) {
   await slay(ctx)
 }
 
-module.exports = { eyes, stronghold, archery, dragon, enterEnd }
+module.exports = { eyes, stronghold, dragon, enterEnd, travelXZ }

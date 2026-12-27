@@ -123,6 +123,8 @@ function createTable (version) {
   const ready = (state) => { if (flags[state] < 0) compute(state) }
 
   return {
+    // the raw arrays for the search's inner loop: flags is -1 until flags() has been asked once
+    cache: { flags, top, bottom, sides, floors },
     flags: (state) => { ready(state); return flags[state] },
     top: (state) => { ready(state); return top[state] },
     bottom: (state) => { ready(state); return bottom[state] },

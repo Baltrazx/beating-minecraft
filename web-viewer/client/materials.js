@@ -44,6 +44,23 @@ uniform sampler2DArray atlas;
 uniform vec3 fogColor;
 uniform float fogNear;
 uniform float fogFar;
+#ifdef SKIN
+uniform float portal;
+uniform float time;
+// the End portal and gateway: layers of stars over each other on the screen, each drifting its own way
+vec3 stars () {
+  vec3 sum = vec3(0.03, 0.1, 0.13);
+  vec3 tints[6] = vec3[](vec3(0.25, 0.72, 0.63), vec3(0.16, 0.5, 0.69), vec3(0.48, 0.31, 0.75), vec3(0.78, 0.94, 0.88), vec3(0.18, 0.62, 0.47), vec3(0.3, 0.4, 0.8));
+  for (int i = 0; i < 6; i++) {
+    float n = float(i);
+    float turn = n * 2.4;
+    vec2 at = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * gl_FragCoord.xy / (420.0 - n * 45.0);
+    at += vec2(n * 0.37, n * 0.71 + time * (0.012 + n * 0.006));
+    sum += texture(atlas, vec3(fract(at), portal)).rgb * tints[i] * 1.3;
+  }
+  return sum;
+}
+#endif
 in vec3 vUv;
 in vec3 vColor;
 in float vDistance;
@@ -77,24 +94,32 @@ void main () {
 #else
   texel.a = 1.0;
 #endif
-  result = vec4(mix(texel.rgb * vColor, fogColor, smoothstep(fogNear, fogFar, vDistance)), texel.a);
+  vec3 shade = vColor;
+#ifdef SKIN
+  if (abs(vUv.z - portal) < 0.5) {
+    texel = vec4(stars(), 1.0);
+    shade = vec3(1.0);
+  }
+#endif
+  result = vec4(mix(texel.rgb * shade, fogColor, smoothstep(fogNear, fogFar, vDistance)), texel.a);
 }`
 
 const PASSES = ['solid', 'cutout', 'blend', 'skin']
 
 // { atlas, skins }: textures; returns { plain: { solid, ... }, cut: { solid, ... } }
-function blockMaterials ({ atlas, skins }, uniforms) {
+function blockMaterials ({ atlas, skins, portal = -1 }, uniforms) {
   const make = (pass, cut) => {
     const defines = {}
     if (pass === 'cutout' || pass === 'skin') defines.CUTOUT = 1
     if (pass === 'blend') defines.BLEND = 1
     if (cut) defines.CUT = 1
+    if (pass === 'skin') defines.SKIN = 1
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: vertex,
       fragmentShader: fragment,
       defines,
-      uniforms: { atlas: { value: pass === 'skin' ? skins : atlas }, ...uniforms },
+      uniforms: { atlas: { value: pass === 'skin' ? skins : atlas }, portal: { value: portal }, ...uniforms },
       transparent: pass === 'blend',
       side: pass === 'blend' || pass === 'skin' ? THREE.DoubleSide : THREE.FrontSide
     })

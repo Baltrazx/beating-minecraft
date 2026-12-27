@@ -13,13 +13,16 @@ const survival = require('../skills/survival')
 
 const goal = goals.find((g) => g.id === process.argv[2])
 if (!goal) {
-  console.log(`Ziele: ${goals.map((g) => g.id).join(', ')}`)
+  console.log(`Goals: ${goals.map((g) => g.id).join(', ')}`)
   process.exit(1)
 }
 
 const bot = mineflayer.createBot({ host: config.host, port: config.port, username: config.username, version: config.version, auth: config.auth })
 const ownPath = require('../../pathfinder')
 bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
+// the same additions to the bot as in bot.js
+bot.loadPlugin(require('../skills/sight'))
+bot.loadPlugin(require('../skills/combat').armed)
 require('../skills/boat').trackVehicle(bot)
 bot.once('spawn', async () => {
   await bot.waitForChunksToLoad()

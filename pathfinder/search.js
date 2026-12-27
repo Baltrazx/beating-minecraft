@@ -5,14 +5,22 @@
 // the path, valued at what is left to the goal from there. So a far goal is answered as soon as
 // the best way to the edge of the known world is certain.
 const { F } = require('./blocks')
+const { Pages, Nodes, CUBE, SHAPELESS } = require('./pages')
 
 const WALK = 3.6 // ticks per block, sprinting
 const DIAG = WALK * Math.SQRT2
 const PLACE = 10
 const SWIM = 5.5 // ticks per block of sprint-swimming
 const WEIGHT = 1.15
+// Once the weight goes up: ticks added to the guess per block of height left and unit of weight.
+// Height is what the guess is furthest off in (a block dug down costs 20, the guess says 1), and
+// a weight on a guess that small leads nowhere.
+const LIFT = 6
 const TURN = 2 // what a corner in a bridge costs, in blocks walked
 const MAX_NODES = 400000
+// A search that is still on after this many ms hands out the start of the way already, so the bot
+// is moving while the rest is worked out. After twice as long it guesses if it has to.
+const EARLY = 45
 const WATER_FALL = 40
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]]
@@ -108,6 +116,8 @@ class Terrain {
     this.penaltyCache = new Map()
     this.breakCache = new Map()
     this.why = { noBlocks: 0, flows: 0, tool: 0, unbreakable: 0, falling: 0, harm: 0, unloaded: 0 }
+    this.fast = table.cache
+    this.blockers = []
   }
 
   name (x, y, z) {
@@ -120,7 +130,9 @@ class Terrain {
   // flags of a cell, -1 if unloaded
   f (x, y, z) {
     const state = this.grid.get(x, y, z)
-    return state < 0 ? -1 : this.table.flags(state)
+    if (state < 0) return -1
+    const flags = this.fast.flags[state]
+    return flags >= 0 ? flags : this.table.flags(state)
   }
 
   // highest point of what is over the middle of the cell
@@ -211,9 +223,12 @@ class Terrain {
   cellCost (x, cy, z, H, breaks, opens) {
     const state = this.grid.get(x, cy, z)
     if (state < 0) return Infinity
-    const f = this.table.flags(state)
-    if (f & F.LAVA || this.avoided(x, cy, z)) return Infinity
-    const solid = this.intrudes(x, cy, z, H)
+    let f = this.fast.flags[state]
+    if (f < 0) f = this.table.flags(state)
+    if (this.avoid.size && this.avoided(x, cy, z)) return Infinity
+    if (!(f & (F.SOLID | F.LAVA | F.HARM))) return 0
+    if (f & F.LAVA) return Infinity
+    const solid = (f & F.SOLID) !== 0 && cy + this.fast.top[state] > H + 0.001 && cy + this.fast.bottom[state] < H + 1.799
     if (f & F.HARM) {
       // cactus and the like can be taken down first; fire and berries are walked around
       if (!(f & F.SOLID)) return Infinity
@@ -242,9 +257,14 @@ class Terrain {
     let pa = HA
     let pb = HB
     const reach = Math.max(HA + 1.25, HB)
-    const blockers = []
+    const blockers = this.blockers // one list for all calls, emptied again
+    blockers.length = 0
     // s counts as SIDES does (+x first), the block table's sides as west, east, north, south
-    for (const [x, z, side, mine] of [[ax, az, s ^ 1, true], [bx, bz, s, false]]) {
+    for (let col = 0; col < 2; col++) {
+      const mine = col === 0
+      const x = mine ? ax : bx
+      const z = mine ? az : bz
+      const side = mine ? s ^ 1 : s
       for (let cy = Math.floor(Math.min(HA, HB)) - 1; cy <= Math.floor(high + 1.8); cy++) {
         const state = this.grid.get(x, cy, z)
         if (state <= 0 || (breaks && has(breaks, x, cy, z)) || (gone && has(gone, x, cy, z))) continue
@@ -265,7 +285,8 @@ class Terrain {
       }
     }
     const peak = Math.max(pa, pb, HA, HB)
-    for (const [x, cy, z, state, side, lo, hi] of blockers) {
+    for (let i = 0; i < blockers.length; i++) {
+      const [x, cy, z, state, side, lo, hi] = blockers[i]
       if (hi <= peak + 0.001 || lo >= peak + 1.799) continue
       // a door or a gate in the way there: click it
       if (opens && this.table.flags(state) & F.OPENABLE) {
@@ -419,11 +440,292 @@ class Terrain {
   }
 }
 
-const has = (cells, x, y, z) => cells.some((c) => c[0] === x && c[1] === y && c[2] === z)
+const has = (cells, x, y, z) => {
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (c[0] === x && c[1] === y && c[2] === z) return true
+  }
+  return false
+}
 
-function search (grid, table, request, aborted = () => false) {
+// The same rules on the search's own copy of the cells, for the questions asked millions of times.
+// Terrain stays as it is for the main thread, which reads the live grid.
+class Paged extends Terrain {
+  constructor (pages, table, rules) {
+    super(pages, table, rules)
+    this.pages = pages
+    this.sides = table.cache.sides
+    this.floors = table.cache.floors
+    this.tops = table.cache.top
+    this.bottoms = table.cache.bottom
+    this.crossed = { rise: 0, peak: 0 }
+    this.avoiding = this.avoid.size > 0
+  }
+
+  f (x, y, z) { return this.pages.f(x, y, z) }
+
+  // only for cells that are loaded, which the flags have told
+  top (x, y, z) {
+    const page = this.pages.page(x, y, z)
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    return page.flags[i] === -1 ? 1 : this.tops[page.state[i]]
+  }
+
+  surface (x, y, z) {
+    const bad = F.HARM | F.HOT | F.NOSTAND | F.LAVA
+    const page = this.pages.page(x, y, z)
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    const f = page.flags[i]
+    if (f === -1) return null
+    if (f & F.SOLID) {
+      const state = page.state[i]
+      const top = this.tops[state]
+      if (top < 0.8) {
+        if (this.bottoms[state] < 0.25) return f & bad || (this.avoiding && this.avoided(x, y, z)) ? null : y + top
+      } else if (this.bottoms[state] < 0.25) return null // the cell is filled
+    }
+    const under = (y & 15) === 0 ? this.pages.page(x, y - 1, z) : page
+    const j = (((y - 1) & 15) << 8) | (i & 255)
+    const below = under.flags[j]
+    if (below === -1) return null
+    if (below & F.SCAFFOLD) return this.avoiding && this.avoided(x, y - 1, z) ? null : y
+    if (!(below & F.SOLID) || below & bad || (this.avoiding && this.avoided(x, y - 1, z))) return null
+    if (below & CUBE) return y
+    const top = this.tops[under.state[j]]
+    return top >= 0.8 && top <= 1.5 ? y - 1 + top : null
+  }
+
+  body (x, z, H, breaks, opens, gone) {
+    let cost = 0
+    // (| 0: Math.floor can give a fraction type, which the compiled code would be thrown away for)
+    const low = Math.floor(H + 0.001) | 0
+    for (let cy = Math.floor(H + 1.799) | 0; cy >= low; cy--) {
+      // nearly every cell asked about is free
+      const f = this.pages.f(x, cy, z)
+      if (!(f & (F.SOLID | F.LAVA | F.HARM)) && !this.avoiding) continue
+      if (gone && has(gone, x, cy, z)) continue
+      cost += this.cellCost(x, cy, z, H, breaks, opens)
+      if (cost === Infinity) break
+    }
+    return cost
+  }
+
+  crossing (ax, az, HA, bx, bz, HB, s, opens, breaks, gone) {
+    const pages = this.pages
+    const high = Math.max(HA, HB)
+    let pa = HA
+    let pb = HB
+    const reach = Math.max(HA + 1.25, HB)
+    const blockers = this.blockers // one list for all calls, emptied again
+    if (blockers.length) blockers.length = 0
+    const from = (Math.floor(Math.min(HA, HB)) - 1) | 0
+    const to = Math.floor(high + 1.8) | 0
+    // s counts as SIDES does (+x first), the block table's sides as west, east, north, south
+    for (let col = 0; col < 2; col++) {
+      const mine = col === 0
+      const x = mine ? ax : bx
+      const z = mine ? az : bz
+      const side = mine ? s ^ 1 : s
+      for (let cy = from; cy <= to; cy++) {
+        const page = pages.page(x, cy, z)
+        const i = ((cy & 15) << 8) | ((z & 15) << 4) | (x & 15)
+        const f = page.flags[i]
+        if (f === -1 || f & SHAPELESS) continue
+        const state = page.state[i]
+        if (state === 0 || (breaks && has(breaks, x, cy, z)) || (gone && has(gone, x, cy, z))) continue
+        let top = 1
+        let lo = cy
+        if (!(f & CUBE)) {
+          top = this.sides[state * 4 + side]
+          if (!top) continue
+          lo = cy + this.floors[state * 4 + side]
+        }
+        // One stands in the first column, so nothing is over its middle: a whole block seen
+        // there is one that an earlier step digs away.
+        if (mine && lo >= HA - 0.001 && !(f & (F.SIDES | F.OPENABLE))) continue
+        const hi = cy + top
+        // something to step on or over; a door or gate that can be clicked away is not
+        const clicks = opens && f & F.OPENABLE && !this.table.side(this.table.other(state), side)
+        if (!clicks && hi <= reach + 0.001 && lo <= high + 0.3) {
+          if (mine) pa = Math.max(pa, hi)
+          else pb = Math.max(pb, hi)
+        } else blockers.push([x, cy, z, state, side, lo, hi])
+      }
+    }
+    const peak = Math.max(pa, pb, HA, HB)
+    for (let i = 0; i < blockers.length; i++) {
+      const [x, cy, z, state, side, lo, hi] = blockers[i]
+      if (hi <= peak + 0.001 || lo >= peak + 1.799) continue
+      // a door or a gate in the way there: click it
+      if (opens && this.table.flags(state) & F.OPENABLE) {
+        const other = this.table.other(state)
+        const after = this.table.side(other, side)
+        if (!after || cy + after <= peak + 0.001) {
+          if (!opens.some((o) => o[0] === x && o[1] === cy && o[2] === z)) opens.push([x, cy, z, state])
+          continue
+        }
+      }
+      return null
+    }
+    const out = this.crossed // read before the next call
+    out.rise = Math.max(pa - HA, pb - pa, HB - pb)
+    out.peak = peak
+    return out
+  }
+
+  dropBeside (x, y, z) {
+    const page = this.pages.page(x, y, z)
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    const known = this.pages.drops(page)
+    let drop = known[i]
+    if (!drop) known[i] = drop = super.dropBeside(x, y, z) + 1
+    return drop - 1
+  }
+
+  breakCost (x, y, z) {
+    const page = this.pages.page(x, y, z)
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    const known = this.pages.digs(page)
+    let cost = known[i]
+    if (cost !== cost) known[i] = cost = this.costToBreak(x, y, z) // eslint-disable-line no-self-compare
+    return cost
+  }
+
+  // as Terrain has it, on the page at hand
+  cellCost (x, cy, z, H, breaks, opens) {
+    const page = this.pages.page(x, cy, z)
+    const i = ((cy & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    const f = page.flags[i]
+    if (f === -1) return Infinity
+    if (this.avoiding && this.avoided(x, cy, z)) return Infinity
+    if (!(f & (F.SOLID | F.LAVA | F.HARM))) return 0
+    if (f & F.LAVA) return Infinity
+    const state = page.state[i]
+    const solid = (f & F.SOLID) !== 0 && cy + this.tops[state] > H + 0.001 && cy + this.bottoms[state] < H + 1.799
+    if (f & F.HARM) {
+      // cactus and the like can be taken down first; fire and berries are walked around
+      if (!(f & F.SOLID) || !solid) return Infinity
+    } else if (!solid) return 0
+    if (f & F.OPENABLE && opens) {
+      const other = this.table.other(state)
+      const after = this.table.flags(other)
+      if (!(after & F.SOLID) || cy + this.table.top(other) <= H + 0.001) {
+        if (!opens.some((o) => o[0] === x && o[1] === cy && o[2] === z)) opens.push([x, cy, z, state])
+        return 8
+      }
+    }
+    if (!breaks) return Infinity
+    if (has(breaks, x, cy, z)) return 0
+    const cost = this.breakCost(x, cy, z)
+    if (cost < Infinity) breaks.push([x, cy, z])
+    return cost
+  }
+
+  footing (x, y, z) {
+    const found = this.surface(x, y, z)
+    if (found !== null) return found
+    const page = this.pages.page(x, y, z)
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    const f = page.flags[i]
+    if (f === -1 || !(f & F.SOLID)) return null
+    const opens = f & F.OPENABLE && !(this.table.flags(this.table.other(page.state[i])) & F.SOLID)
+    if (!opens && (!this.rules.canDig || f & F.NOBREAK)) return null
+    const below = this.pages.f(x, y - 1, z)
+    if (below === -1 || !(below & F.SOLID) || below & (F.HARM | F.HOT | F.NOSTAND | F.LAVA) || (this.avoiding && this.avoided(x, y - 1, z))) return null
+    if (below & CUBE) return y
+    const top = this.top(x, y - 1, z)
+    return top >= 0.8 && top <= 1.5 ? y - 1 + top : null
+  }
+
+  // what standing at this cell costs beyond the walking; the caller remembers it
+  penalty (x, y, z, sneaking) {
+    let cost = 0
+    const nether = this.rules.dimension === 'nether'
+    for (let s = 0; s < 4; s++) {
+      const tx = x + SIDES[s][0]
+      const tz = z + SIDES[s][1]
+      for (let dy = -1; dy <= 1; dy++) {
+        const f = this.pages.f(tx, y + dy, tz)
+        if (f === -1 || !(f & (F.LAVA | F.HARM))) continue
+        if (f & F.LAVA) cost += 14
+        else if (dy >= 0) cost += 3 // a jump beside it clips it with the edge of a shoe
+      }
+      const drop = sneaking ? 0 : this.dropBeside(tx, y, tz)
+      if (drop) cost += drop === 2 ? (nether ? 16 : 10) : (nether ? 6 : 0.8)
+    }
+    for (let c = 0; c < 4; c++) {
+      const tx = x + CORNERS[c][0]
+      const tz = z + CORNERS[c][1]
+      for (let dy = -1; dy <= 0; dy++) {
+        const f = this.pages.f(tx, y + dy, tz)
+        if (f !== -1 && f & F.LAVA) cost += 4
+      }
+    }
+    const head = this.pages.f(x, y + 1, z)
+    if (head !== -1 && head & F.WATER) {
+      // under water the air runs out; under a ceiling much sooner
+      let extra = 8
+      for (let dy = 2; dy <= 6; dy++) {
+        const f = this.pages.f(x, y + dy, z)
+        if (f >= 0 && f & F.SOLID) { extra = 24; break }
+        if (f < 0 || !(f & F.WATER)) { extra = 3; break }
+      }
+      cost += extra
+    }
+    if (this.zones.length) cost += this.zoneCost('step', x, y, z)
+    if (this.penalties.size) cost += this.penalties.get(`${x},${y},${z}`) ?? 0
+    return cost
+  }
+}
+
+// what can be walked on the strength of an unfinished search: nothing that builds or cannot be
+// walked back, and nothing dug on a mere guess
+const UNDOABLE = new Set(['walk', 'diag', 'up', 'fall', 'swim', 'climb'])
+function undoable (steps, dig) {
+  const at = steps.findIndex((n) => !UNDOABLE.has(n.move) || (!dig && n.breaks) || n.open || n.place || n.drop || n.parent.H - n.H > 1.1)
+  return at < 0 ? steps : steps.slice(0, at)
+}
+
+const chain = (node) => {
+  const nodes = []
+  for (let n = node; n.parent; n = n.parent) nodes.push(n)
+  return nodes.reverse()
+}
+
+// The start of the way that the most promising places found so far agree on. With `guess` and no
+// such start to speak of, the first half of the way to the closest of them.
+function committed (best, candidates, guess) {
+  const way = chain(best)
+  const depth = new Map(way.map((n, i) => [n, i + 1]))
+  let shared = way.length
+  for (const other of candidates) {
+    let n = other
+    while (n.parent && !depth.has(n)) n = n.parent
+    shared = Math.min(shared, depth.get(n) ?? 0)
+  }
+  // (the last shared steps are where they part, or nearly)
+  let steps = undoable(way.slice(0, Math.max(0, shared - 1)), true)
+  if (steps.length < 3 && guess) steps = undoable(way.slice(0, Math.min(8, way.length >> 1)))
+  return steps.length >= 2 ? steps : null
+}
+
+// used again by every search; a search runs from start to end without yielding
+const pages = new Pages()
+const nodes = new Nodes()
+
+function search (grid, table, request, aborted = () => false, early = null) {
+  pages.begin(grid, table)
+  nodes.clear()
+  try {
+    return run(table, request, aborted, early)
+  } finally {
+    pages.end()
+  }
+}
+
+function run (table, request, aborted, early) {
   const { start, goal, rules } = request
-  const world = new Terrain(grid, table, rules)
+  const world = new Paged(pages, table, rules)
   if (goal.world !== undefined) goal.world = world
   const sprint = rules.allowSprinting !== false
   const walk = sprint ? WALK : 4.6
@@ -432,71 +734,105 @@ function search (grid, table, request, aborted = () => false) {
   const scaffold = rules.scaffold ?? 0
   const maxDrop = rules.maxDropDown ?? 3
   const liquid = 9 * (rules.liquidCost ?? 1) / 3 + 3
+  const farmland = table.registry.blocksByName.farmland.id
 
-  const nodes = new Map()
-  const open = new Heap()
-  const h = (x, y, z) => goal.heuristic({ x, y, z })
+  // one object to ask the goal about a place with
+  const at = { x: 0, y: 0, z: 0 }
+  const place = (x, y, z) => {
+    at.x = x
+    at.y = y
+    at.z = z
+    return at
+  }
+  const h = (x, y, z) => goal.heuristic(place(x, y, z))
+  const rise = (x, y, z) => goal.vertical?.(place(x, y, z)) ?? 0
 
-  const first = { x: start.x, y: start.y, z: start.z, g: 0, h: h(start.x, start.y, start.z), f: 0, parent: null, placed: 0, frames: 0, span: 0, closed: false, index: 0, H: start.H ?? start.y, move: start.heading ? 'bridge' : 'start', heading: start.heading }
-  first.f = first.h * WEIGHT
-  nodes.set(cellKey(first.x, first.y, first.z), first)
-  open.push(first)
+  const first = nodes.add(start.x, start.y, start.z, h(start.x, start.y, start.z), rise(start.x, start.y, start.z))
+  nodes.H[first] = start.H ?? start.y
+  nodes.move[first] = start.heading ? 'bridge' : 'start'
+  const heading = start.heading
+  nodes.f[first] = nodes.h[first] * WEIGHT
+  pages.nodes(pages.page(start.x, start.y, start.z))[((start.y & 15) << 8) | ((start.z & 15) << 4) | (start.x & 15)] = first
+  nodes.push(first)
 
   let best = first // closest to the goal
-  let bestScore = first.h
-  let frontier = null
+  let bestScore = nodes.h[first]
+  let frontier = 0
   let frontierScore = Infinity
   let expanded = 0
   // How much the guess of what is left counts. Digging costs ten times the guess, so a long dig
   // would look at everything around first: after a while, head for the goal more bluntly.
-  let weight = WEIGHT
+  let weight = rules.weight ?? WEIGHT
+  let earlyAt = rules.earlyMs ?? EARLY
+  const rank = (n) => nodes.g[n] + nodes.h[n] * weight + nodes.v[n] * (weight - WEIGHT) * LIFT
+
+  // Would an offer for this cell at cost g or more be turned down? Asked before the geometry of a
+  // move is worked out: most places next to the one at hand have a cheaper way already. Penalties
+  // and whatever a move adds only raise the cost.
+  function beaten (x, y, z, g) {
+    const node = pages.nodes(pages.page(x, y, z))[((y & 15) << 8) | ((z & 15) << 4) | (x & 15)]
+    return node !== 0 && (nodes.closed[node] === 1 || g >= nodes.g[node] - 1e-6)
+  }
+  // no walking or swimming step from one column into the next costs less
+  const cheapest = Math.min(walk, SWIM, liquid)
 
   // offer the node (x,y,z) reached from `parent` at extra cost
-  function reach (parent, x, y, z, cost, move, extra) {
+  function reach (parent, x, y, z, cost, move, breaks, opens, put, H = y, jump = false, span = 0, sink = false, drop = undefined) {
     // every staircase to a place off to one side lays as many blocks as the two straight legs, and
     // is slower and harder to walk: a corner in a bridge costs extra
     // A search that starts part way along a bridge is told which way that runs; its start counts
     // as a floor, though that block is still to be laid.
     if (move === 'bridge') {
-      const before = parent.parent
-      const way = before ? parent.move === 'bridge' && [parent.x - before.x, parent.z - before.z] : parent.heading
-      if (way && (x - parent.x !== way[0] || z - parent.z !== way[1])) cost += TURN
+      const before = nodes.parent[parent]
+      let turns = false
+      if (before) turns = nodes.move[parent] === 'bridge' && (x - nodes.x[parent] !== nodes.x[parent] - nodes.x[before] || z - nodes.z[parent] !== nodes.z[parent] - nodes.z[before])
+      else if (heading) turns = x - nodes.x[parent] !== heading[0] || z - nodes.z[parent] !== heading[1]
+      if (turns) cost += TURN
     }
     if (!(cost < Infinity)) return
-    const k = cellKey(x, y, z)
-    let node = nodes.get(k)
+    const known = pages.nodes(pages.page(x, y, z))
+    const i = ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+    let node = known[i]
     // penalties only add: no need to work them out for a way that is no better without
-    if (node && (node.closed || parent.g + cost >= node.g - 1e-6)) return
-    const penalty = move === 'pillar' || move === 'stack' ? world.zoneCost('step', x, y, z) : world.penalty(x, y, z, move === 'bridge')
-    const g = parent.g + cost + penalty
-    if (node) {
-      if (node.closed || g >= node.g - 1e-6) return
-    } else {
-      node = { x, y, z, g: 0, h: h(x, y, z), f: 0, parent: null, placed: 0, frames: 0, span: 0, closed: false, index: -1, H: y, move: '' }
-      nodes.set(k, node)
+    if (node && (nodes.closed[node] || nodes.g[parent] + cost >= nodes.g[node] - 1e-6)) return
+    let penalty
+    let pen = NaN
+    if (move === 'pillar' || move === 'stack') penalty = world.zoneCost('step', x, y, z)
+    else if (move === 'bridge') penalty = world.penalty(x, y, z, true)
+    else {
+      pen = node ? nodes.pen[node] : NaN
+      // (NaN: not worked out yet)
+      if (pen !== pen) pen = world.penalty(x, y, z, false) // eslint-disable-line no-self-compare
+      penalty = pen
     }
-    node.g = g
-    node.f = g + node.h * weight
-    node.parent = parent
-    node.move = move
-    node.breaks = extra?.breaks
-    node.place = extra?.place
-    node.open = extra?.open
-    node.drop = extra?.drop
-    node.H = extra?.H ?? y
-    node.jump = !!extra?.jump
+    const g = nodes.g[parent] + cost + penalty
+    if (node) {
+      if (pen === pen) nodes.pen[node] = pen // eslint-disable-line no-self-compare
+      if (g >= nodes.g[node] - 1e-6) return
+    } else {
+      node = known[i] = nodes.add(x, y, z, h(x, y, z), rise(x, y, z))
+      nodes.pen[node] = pen
+    }
+    nodes.g[node] = g
+    nodes.f[node] = rank(node)
+    nodes.parent[node] = parent
+    nodes.move[node] = move
+    nodes.breaks[node] = breaks
+    nodes.place[node] = put
+    nodes.open[node] = opens
+    nodes.drop[node] = drop
+    nodes.H[node] = H
+    nodes.bits[node] = (jump ? 1 : 0) | (sink ? 2 : 0)
     const framed = move === 'stack' || move === 'reach'
-    node.placed = parent.placed + (extra?.place && !framed ? 1 : 0)
-    node.frames = parent.frames + (framed ? 1 : 0)
-    node.span = extra?.span ?? 0
-    node.sink = !!extra?.sink
-    if (node.index < 0) open.push(node)
-    else open.update(node)
+    nodes.placed[node] = nodes.placed[parent] + (put && !framed ? 1 : 0)
+    nodes.frames[node] = nodes.frames[parent] + (framed ? 1 : 0)
+    nodes.span[node] = span
+    nodes.push(node)
   }
 
   function unloaded (node) {
     world.why.unloaded++
-    const score = node.g + node.h * 1.25 + 4
+    const score = nodes.g[node] + nodes.h[node] * 1.25 + 4
     if (node !== first && score < frontierScore) {
       frontier = node
       frontierScore = score
@@ -511,32 +847,63 @@ function search (grid, table, request, aborted = () => false) {
     return (world.f(x, y, z) & F.WATER) !== 0 && head >= 0 && (head & (F.SOLID | F.WATER)) === F.SOLID
   }
 
+  // the height of the block one stands on, as floorCell() has it
+  const underfoot = (x, y, z) => {
+    const f = world.f(x, y, z)
+    return f >= 0 && f & F.SOLID && world.top(x, y, z) < 0.8 ? y : y - 1
+  }
+  const slowAt = (x, y, z) => {
+    const state = world.state(x, y, z)
+    return state > 0 ? table.speed(state) : 1
+  }
+  // is there something beside or below the cell to set a block against
+  const holds = (x, y, z) => (world.f(x, y, z) & (F.SOLID | F.NOPLACE)) === F.SOLID
+  const held = (x, y, z) => holds(x, y - 1, z) || holds(x + 1, y, z) || holds(x - 1, y, z) || holds(x, y, z + 1) || holds(x, y, z - 1)
+
+  // scratch lists for what a move digs and opens: nearly always empty, and only kept if not
+  const breaks = []
+  const opens = []
+  const kept = (list) => list.length ? list.slice() : undefined
+  // is there something with a side to it (door, pane, ladder) around the column
+  const sided = (x, y, z) => {
+    for (let d = -1; d <= 1; d++) {
+      const f = world.f(x, y + d, z)
+      if (f >= 0 && f & F.SIDES) return true
+    }
+    return false
+  }
+
   function expand (n) {
-    const { x, y, z, H } = n
+    const x = nodes.x[n]
+    const y = nodes.y[n]
+    const z = nodes.z[n]
+    const H = nodes.H[n]
+    const g = nodes.g[n]
+    const move = nodes.move[n]
     const hereF = world.f(x, y, z)
     const inWater = (hereF & F.WATER) !== 0
     // A swimmer goes through a gap one block high; in there it can do nothing else.
     const low = rules.swim && inWater && lowWater(x, y, z)
     if (rules.swim && inWater) {
       for (const [dx, dz] of SIDES) {
-        if (lowWater(x + dx, y, z + dz)) reach(n, x + dx, y, z + dz, SWIM + 1, 'crawl', null)
-        else if (low && world.f(x + dx, y, z + dz) & F.WATER && world.body(x + dx, z + dz, y) === 0) reach(n, x + dx, y, z + dz, SWIM, 'swim', null)
+        if (lowWater(x + dx, y, z + dz)) reach(n, x + dx, y, z + dz, SWIM + 1, 'crawl')
+        else if (low && world.f(x + dx, y, z + dz) & F.WATER && world.body(x + dx, z + dz, y) === 0) reach(n, x + dx, y, z + dz, SWIM, 'swim')
       }
       if (low) return
     }
     const onClimb = (hereF & F.CLIMB) !== 0
     // standing on something, not floating or hanging
-    const grounded = n.move === 'pillar' || n.move === 'bridge' || n.move === 'stack' || n.move === 'reach' || n.move === 'raft' || world.footing(x, y, z) !== null
-    const gone = n.breaks?.length ? n.breaks : null
-    const floor = world.floorCell(x, y, z)
-    const floorF = world.f(...floor)
+    const grounded = move === 'pillar' || move === 'bridge' || move === 'stack' || move === 'reach' || move === 'raft' || world.footing(x, y, z) !== null
+    const gone = nodes.breaks[n]?.length ? nodes.breaks[n] : null
+    const floorY = underfoot(x, y, z)
+    const floorF = world.f(x, floorY, z)
     const noJump = grounded && floorF >= 0 && (floorF & F.NOJUMP) !== 0
-    const canPlace = scaffold - n.placed > 0
-    const slowHere = grounded ? world.slow(floor) : 1
-    const framesLeft = (rules.frames ?? 0) - n.frames > 0
+    const canPlace = scaffold - nodes.placed[n] > 0
+    const slowHere = grounded ? slowAt(x, floorY, z) : 1
+    const framesLeft = (rules.frames ?? 0) - nodes.frames[n] > 0
     // how far the piece of scaffolding underfoot is from what holds it, -1 if there is none
     let span = -1
-    if (n.move === 'stack' || n.move === 'reach') span = n.span
+    if (move === 'stack' || move === 'reach') span = nodes.span[n]
     else if (framesLeft && world.f(x, y - 1, z) >= 0 && world.f(x, y - 1, z) & F.SCAFFOLD) span = table.distance(world.state(x, y - 1, z))
 
     for (let s = 0; s < 4; s++) {
@@ -556,8 +923,10 @@ function search (grid, table, request, aborted = () => false) {
         const rise = HB - H
         if (rise > 1.25 || rise < -1.25) continue
         if (ty >= y) level = true
-        const breaks = []
-        const opens = []
+        if (beaten(tx, ty, tz, g + cheapest)) continue
+        // (only when needed: setting the length of an array is not cheap)
+        if (breaks.length) breaks.length = 0
+        if (opens.length) opens.length = 0
         // what has to be opened or dug: the body at the far side, and head room to get up
         let room = world.body(tx, tz, HB, breaks, opens)
         if (rise > 0.01) room += world.body(x, z, HB, breaks, opens, gone)
@@ -572,32 +941,34 @@ function search (grid, table, request, aborted = () => false) {
           if (inWater && !grounded && world.f(x, y + 1, z) & F.WATER) continue
         }
         const wet = inWater || (world.f(tx, ty, tz) & F.WATER) !== 0
-        const slow = Math.max(slowHere, world.slow(world.floorCell(tx, ty, tz)))
+        const slow = Math.max(slowHere, slowAt(tx, underfoot(tx, ty, tz), tz))
         // without ground under the feet digging takes five times as long
         const adrift = inWater && !grounded && breaks.length ? room * 4 : 0
         let cost = (wet ? (world.f(tx, ty, tz) & F.WATER ? waterCost(tx, ty, tz) : liquid) : walk * slow) + (jump ? 3 + (inWater ? 8 : 0) : 0) + room + adrift
         // something in between that is higher than both ends
         if (cross.peak > Math.max(H, HB) + 0.01) cost += world.body(x, z, cross.peak, breaks, opens, gone) + world.body(tx, tz, cross.peak, breaks, opens)
-        reach(n, tx, ty, tz, cost, jump ? 'up' : 'walk', { breaks, open: opens, H: HB, jump })
+        reach(n, tx, ty, tz, cost, jump ? 'up' : 'walk', kept(breaks), kept(opens), undefined, HB, jump)
       }
 
       // --- out of the water onto a bank too high to reach: a block laid in the water beside ---
       if (inWater && !grounded && canPlace && wetThere && tHere & F.WATER && !(world.f(x, y + 1, z) & F.WATER) &&
         world.body(tx, tz, y + 1) === 0 && world.body(x, z, y + 1) === 0 && world.mayPlace(tx, y, tz) &&
-        [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].some(([ax, ay, az]) => (world.f(tx + ax, y + ay, tz + az) & (F.SOLID | F.NOPLACE)) === F.SOLID)) {
-        reach(n, tx, y + 1, tz, PLACE + liquid + 8, 'raft', { place: [tx, y, tz] })
+        held(tx, y, tz)) {
+        reach(n, tx, y + 1, tz, PLACE + liquid + 8, 'raft', undefined, undefined, [tx, y, tz])
       }
 
       // --- bridge over nothing: sneaking out to the edge and laying the next block ---
       if (!level && !wetThere && (grounded || inWater) && Math.abs(H - y) <= 0.6 && world.mayPlace(tx, y - 1, tz)) {
         if (canPlace) {
-          const breaks = []
-          const opens = []
+          if (!beaten(tx, y, tz, g + walk + PLACE + 10 * (rules.placeCost ?? 1) / 4)) {
+          if (breaks.length) breaks.length = 0
+          if (opens.length) opens.length = 0
           const room = world.body(tx, tz, y, breaks, opens)
           const cross = world.crossing(x, z, H, tx, tz, y, s, opens, breaks, gone)
           if (cross && cross.rise <= 0.6) {
             const cost = walk + PLACE + 10 * (rules.placeCost ?? 1) / 4 + room
-            reach(n, tx, y, tz, cost, 'bridge', { breaks, open: opens, place: [tx, y - 1, tz] })
+            reach(n, tx, y, tz, cost, 'bridge', kept(breaks), kept(opens), [tx, y - 1, tz])
+          }
           }
         } else world.why.noBlocks++
       }
@@ -605,12 +976,12 @@ function search (grid, table, request, aborted = () => false) {
       // --- reach out: scaffolding on from the piece underfoot, six from what holds it at most ---
       if (!level && !wetThere && span >= 0 && span < 6 && framesLeft && Math.abs(H - y) < 0.01 &&
         world.mayPlace(tx, y - 1, tz) && world.body(tx, tz, y) === 0) {
-        reach(n, tx, y, tz, walk + PLACE + 2, 'reach', { place: [tx, y - 1, tz], span: span + 1 })
+        reach(n, tx, y, tz, walk + PLACE + 2, 'reach', undefined, undefined, [tx, y - 1, tz], y, false, span + 1)
       }
 
       // --- down: step off an edge and fall ---
       if (!wetThere && world.surface(tx, y, tz) === null && world.body(tx, tz, H) === 0 && world.crossing(x, z, H, tx, tz, H - 0.01, s, null, null, gone)) {
-        for (let cy = Math.floor(H - 0.01); cy >= H - WATER_FALL; cy--) {
+        for (let cy = Math.floor(H - 0.01) | 0; cy >= H - WATER_FALL; cy--) {
           const c = world.f(tx, cy, tz)
           if (c < 0) { unloaded(n); break }
           if (c & F.LAVA || (c & F.HARM && !(c & F.SOLID))) { world.why.harm++; break }
@@ -620,25 +991,25 @@ function search (grid, table, request, aborted = () => false) {
             if (c & (F.HARM | F.HOT | F.NOSTAND)) { world.why.harm++; break }
             const fall = H - S
             if (fall > 0.6 && fall <= maxDrop + 0.01) {
-              const ty = Math.floor(S + 0.2)
-              const trample = world.name(tx, cy, tz) === 'farmland' ? 6 : 0
-              reach(n, tx, ty, tz, walk + fall * 1.2 + (fall > 2 ? 2 : 0) + trample, 'fall', { H: S })
+              const ty = Math.floor(S + 0.2) | 0
+              const trample = table.id(world.state(tx, cy, tz)) === farmland ? 6 : 0
+              reach(n, tx, ty, tz, walk + fall * 1.2 + (fall > 2 ? 2 : 0) + trample, 'fall', undefined, undefined, undefined, S)
             }
             break
           }
           if (c & F.WATER) {
-            reach(n, tx, cy, tz, walk + (H - cy) * 1.2 + 3, 'fall', null)
+            reach(n, tx, cy, tz, walk + (H - cy) * 1.2 + 3, 'fall')
             break
           }
           if (c & F.SCAFFOLD) {
             const fall = H - (cy + 1)
-            if (fall > 0.6 && fall <= maxDrop + 0.01) reach(n, tx, cy + 1, tz, walk + fall * 1.2 + (fall > 2 ? 2 : 0), 'fall', { H: cy + 1 })
+            if (fall > 0.6 && fall <= maxDrop + 0.01) reach(n, tx, cy + 1, tz, walk + fall * 1.2 + (fall > 2 ? 2 : 0), 'fall')
             // from further up: sneak, and it takes the fall
-            else if (fall > maxDrop && world.f(tx, cy - 1, tz) >= 0 && world.f(tx, cy - 1, tz) & (F.SCAFFOLD | F.SOLID)) reach(n, tx, cy, tz, walk + fall * 1.2 + 14, 'fall', { H: cy, sink: true })
+            else if (fall > maxDrop && world.f(tx, cy - 1, tz) >= 0 && world.f(tx, cy - 1, tz) & (F.SCAFFOLD | F.SOLID)) reach(n, tx, cy, tz, walk + fall * 1.2 + 14, 'fall', undefined, undefined, undefined, cy, false, 0, true)
             break
           }
           if (c & F.CLIMB) {
-            if (H - cy <= maxDrop) reach(n, tx, cy, tz, walk + (H - cy) * 1.5, 'fall', null)
+            if (H - cy <= maxDrop) reach(n, tx, cy, tz, walk + (H - cy) * 1.5, 'fall')
             break
           }
         }
@@ -652,7 +1023,8 @@ function search (grid, table, request, aborted = () => false) {
     }
 
     // --- round a corner over nothing ---
-    if (rules.allowParkour && grounded && !inWater && !noJump && !onClimb) for (const [dx, dz] of CORNER_JUMPS) cornerJump(n, dx, dz)
+    if (rules.allowParkour && grounded && !inWater && !noJump && !onClimb && Math.abs(H - y) <= 0.01 &&
+      rules.food !== false && rules.allowSprinting !== false) cornerJumps(n)
 
     // --- diagonal: only past free corners, the server does not allow cutting them ---
     for (const [dx, dz] of CORNERS) {
@@ -666,14 +1038,17 @@ function search (grid, table, request, aborted = () => false) {
         if (HB === null && tHere & F.WATER) HB = ty
         if (HB === null) continue
         if (ty === y ? Math.abs(HB - H) > 0.6 : H - HB > 1.1 || HB > H) continue
+        // (one that is beaten still ends the looking, but only if nothing else is in its way)
+        const lost = beaten(tx, ty, tz, g + Math.min(sprint ? DIAG : 6.5, SWIM * Math.SQRT2, liquid * Math.SQRT2))
+        if (lost && ty !== y) continue
         const at = Math.max(H, HB)
         // nothing at all in the way of the corners, not even at a side
         if (world.body(tx, z, at) || world.body(x, tz, at) || world.body(tx, tz, HB) || world.body(tx, tz, at)) continue
         if (((world.f(tx, y - 1, z) | world.f(x, y - 1, tz)) & (F.LAVA | F.HOT)) !== 0) continue
-        if ([[x, z], [tx, z], [x, tz], [tx, tz]].some(([cx, cz]) =>
-          [-1, 0, 1].some((d) => world.f(cx, y + d, cz) >= 0 && world.f(cx, y + d, cz) & F.SIDES))) continue
-        const slow = Math.max(slowHere, world.slow(world.floorCell(tx, ty, tz)))
-        reach(n, tx, ty, tz, wet ? (tHere & F.WATER ? waterCost(tx, ty, tz) : liquid) * Math.SQRT2 : (sprint ? DIAG : 6.5) * slow + (ty < y ? 2 : 0), 'diag', { H: HB })
+        if (sided(x, y, z) || sided(tx, y, z) || sided(x, y, tz) || sided(tx, y, tz)) continue
+        if (lost) break
+        const slow = Math.max(slowHere, slowAt(tx, underfoot(tx, ty, tz), tz))
+        reach(n, tx, ty, tz, wet ? (tHere & F.WATER ? waterCost(tx, ty, tz) : liquid) * Math.SQRT2 : (sprint ? DIAG : 6.5) * slow + (ty < y ? 2 : 0), 'diag', undefined, undefined, undefined, HB)
         break
       }
     }
@@ -682,22 +1057,22 @@ function search (grid, table, request, aborted = () => false) {
     const above = world.f(x, y + 1, z)
     if (above >= 0 && inWater && above & F.WATER) {
       const breaks = []
-      reach(n, x, y + 1, z, (rules.swim ? SWIM : 6) + world.body(x, z, y + 1, breaks, null), 'swim', { breaks })
+      reach(n, x, y + 1, z, (rules.swim ? SWIM : 6) + world.body(x, z, y + 1, breaks, null), 'swim', breaks)
     }
     if (above >= 0 && (onClimb || above & F.CLIMB) && world.body(x, z, y + 1) === 0) {
-      reach(n, x, y + 1, z, hereF & F.SCAFFOLD ? 8.5 : 7, 'climb', null)
+      reach(n, x, y + 1, z, hereF & F.SCAFFOLD ? 8.5 : 7, 'climb')
     }
     // scaffolding set where one stands, and up in it
     if (framesLeft && grounded && !inWater && !onClimb && Math.abs(H - y) < 0.01 && world.mayPlace(x, y, z) &&
       !(world.f(x, y, z) & F.WATER) && world.body(x, z, y + 1) === 0) {
-      reach(n, x, y + 1, z, PLACE + 9, 'stack', { place: [x, y, z], span: 0 })
+      reach(n, x, y + 1, z, PLACE + 9, 'stack', undefined, undefined, [x, y, z])
     }
     if (rules.allow1by1towers && grounded && !inWater && !onClimb && !noJump && Math.abs(H - y) < 0.01) {
       if (!canPlace) world.why.noBlocks++
       else if (world.mayPlace(x, y, z) && !(world.f(x, y, z) & F.WATER)) {
         const breaks = []
         const cost = 8 + PLACE + 10 * (rules.placeCost ?? 1) / 4 + world.body(x, z, y + 1.25, breaks, null, gone)
-        reach(n, x, y + 1, z, cost, 'pillar', { breaks, place: [x, y, z] })
+        reach(n, x, y + 1, z, cost, 'pillar', breaks, undefined, [x, y, z])
       }
     }
 
@@ -705,18 +1080,19 @@ function search (grid, table, request, aborted = () => false) {
     const under = world.f(x, y - 1, z)
     if (under < 0) return
     if (under & (F.WATER | F.CLIMB) && world.open(x, y - 1, z)) {
-      reach(n, x, y - 1, z, under & F.CLIMB ? 7 : rules.swim ? SWIM + 1 : 8, under & F.CLIMB ? 'climb' : 'swim', null)
+      reach(n, x, y - 1, z, under & F.CLIMB ? 7 : rules.swim ? SWIM + 1 : 8, under & F.CLIMB ? 'climb' : 'swim')
     } else if (rules.canDig && grounded && !inWater && floorF >= 0 && floorF & F.SOLID) {
-      const cost = world.breakCost(...floor)
+      const cost = world.breakCost(x, floorY, z)
       if (cost === Infinity) return
+      const floor = [x, floorY, z]
       // where the fall ends: not deeper than is harmless, and never in lava
-      for (let cy = floor[1] - 1; cy >= floor[1] - maxDrop - 1; cy--) {
+      for (let cy = floorY - 1; cy >= floorY - maxDrop - 1; cy--) {
         const c = world.f(x, cy, z)
         if (c < 0 || c & (F.LAVA | F.HARM | F.HOT)) return
-        if (c & F.WATER) return reach(n, x, cy, z, cost + 6, 'digdown', { breaks: [floor] })
+        if (c & F.WATER) return reach(n, x, cy, z, cost + 6, 'digdown', [floor])
         if (!(c & F.SOLID)) continue
         const S = cy + world.top(x, cy, z)
-        if (!(c & F.NOSTAND) && H - S <= maxDrop + 0.01) reach(n, x, Math.floor(S + 0.2), z, cost + 2 + (H - S), 'digdown', { breaks: [floor], H: S })
+        if (!(c & F.NOSTAND) && H - S <= maxDrop + 0.01) reach(n, x, Math.floor(S + 0.2) | 0, z, cost + 2 + (H - S), 'digdown', [floor], undefined, undefined, S)
         return
       }
     }
@@ -725,7 +1101,10 @@ function search (grid, table, request, aborted = () => false) {
   // Across one to three blocks, level, one down, or one up over one or two. The long ones and
   // the upward ones only where a miss costs nothing, and with a block to take a run from.
   function parkour (n, s) {
-    const { x, y, z, H } = n
+    const x = nodes.x[n]
+    const y = nodes.y[n]
+    const z = nodes.z[n]
+    const H = nodes.H[n]
     const [dx, dz] = SIDES[s]
     // from and to flat ground only
     if (Math.abs(H - y) > 0.01 || world.body(x, z, y + 0.9)) return
@@ -751,23 +1130,36 @@ function search (grid, table, request, aborted = () => false) {
         const long = gap === 3 || (up && gap === 2)
         if (up && (deadly || gap > 2 || !high || world.body(x, z, y + 1.9))) continue
         if (long && (deadly || !runUp)) continue
-        if (world.surface(lx, ly, lz) !== ly) continue
+        const total = cost + Math.max(0, y - ly) * 2 + (up ? 3 : 0) + (long ? 6 : 0)
+        if (beaten(lx, ly, lz, nodes.g[n] + total) || world.surface(lx, ly, lz) !== ly) continue
         if (world.body(lx, lz, ly) || (!up && world.body(lx, lz, y + 0.9))) continue
-        reach(n, lx, ly, lz, cost + Math.max(0, y - ly) * 2 + (up ? 3 : 0) + (long ? 6 : 0), 'parkour', null)
+        reach(n, lx, ly, lz, total, 'parkour')
       }
+    }
+  }
+
+  function cornerJumps (n) {
+    const x = nodes.x[n]
+    const y = nodes.y[n]
+    const z = nodes.z[n]
+    // almost every place has ground on all four corners, and is done with here: one look each
+    for (let c = 0; c < 4; c++) {
+      const [sx, sz] = CORNERS[c]
+      if (world.surface(x + sx, y, z + sz) !== null) continue
+      for (let i = c; i < CORNER_JUMPS.length; i += 4) cornerJump(n, CORNER_JUMPS[i][0], CORNER_JUMPS[i][1])
     }
   }
 
   // Level or one down, and only where a miss costs nothing: the cells between are all gap.
   function cornerJump (n, dx, dz) {
-    const { x, y, z, H } = n
+    const x = nodes.x[n]
+    const y = nodes.y[n]
+    const z = nodes.z[n]
     const sx = Math.sign(dx)
     const sz = Math.sign(dz)
-    // almost every place has ground on that side, and is done with here
-    if (world.surface(x + sx, y, z + sz) !== null || Math.abs(H - y) > 0.01) return
-    if (rules.food === false || rules.allowSprinting === false) return
     for (const ly of [y, y - 1]) {
-      if (world.surface(x + dx, ly, z + dz) !== ly || world.body(x + dx, z + dz, ly)) continue
+      const cost = WALK * Math.hypot(dx, dz) + 9
+      if (beaten(x + dx, ly, z + dz, nodes.g[n] + cost) || world.surface(x + dx, ly, z + dz) !== ly || world.body(x + dx, z + dz, ly)) continue
       let free = !world.body(x, z, y + 0.9)
       for (let i = 0; free && i <= Math.abs(dx); i++) {
         for (let k = 0; free && k <= Math.abs(dz); k++) {
@@ -778,13 +1170,15 @@ function search (grid, table, request, aborted = () => false) {
             world.f(cx, y - 1, cz) >= 0 && !world.dropBeside(cx, y, cz)
         }
       }
-      if (free) reach(n, x + dx, ly, z + dz, WALK * Math.hypot(dx, dz) + 9, 'parkour', null)
+      if (free) reach(n, x + dx, ly, z + dz, cost, 'parkour')
     }
   }
 
   // the same conditions as drops.landing()
   function bucketDrop (n, dx, dz) {
-    const { x, y, z } = n
+    const x = nodes.x[n]
+    const y = nodes.y[n]
+    const z = nodes.z[n]
     const tx = x + dx
     const tz = z + dz
     const clear = (cx, cy, cz) => {
@@ -807,27 +1201,56 @@ function search (grid, table, request, aborted = () => false) {
       if (rules.mlg.blacklist?.includes(`drop(${x}, ${y}, ${z})${side}`)) return
       if (rules.mlg.hostiles?.some(([hx, hy, hz]) => Math.hypot(hx - tx, hy - py, hz - tz) < 8)) return
       const lethal = height - 3 >= rules.mlg.health ? 100 : 0
-      reach(n, tx, py, tz, MLG_COST + height + lethal, 'drop', { drop: { cell: [x, y, z], side, height } })
+      reach(n, tx, py, tz, MLG_COST + height + lethal, 'drop', undefined, undefined, undefined, py, false, 0, false, { cell: [x, y, z], side, height })
       return
     }
   }
 
-  let end = null
+  // step(), committed() and corner() read a way as linked objects: only what they ask for
+  const views = new Map()
+  const view = (n) => {
+    let v = views.get(n)
+    if (v) return v
+    const missing = []
+    for (let k = n; k && !views.has(k); k = nodes.parent[k]) missing.push(k)
+    for (let i = missing.length - 1; i >= 0; i--) {
+      const k = missing[i]
+      views.set(k, v = {
+        x: nodes.x[k],
+        y: nodes.y[k],
+        z: nodes.z[k],
+        g: nodes.g[k],
+        h: nodes.h[k],
+        H: nodes.H[k],
+        move: nodes.move[k],
+        parent: nodes.parent[k] ? views.get(nodes.parent[k]) : null,
+        breaks: nodes.breaks[k],
+        place: nodes.place[k],
+        open: nodes.open[k],
+        drop: nodes.drop[k],
+        jump: (nodes.bits[k] & 1) !== 0,
+        sink: (nodes.bits[k] & 2) !== 0
+      })
+    }
+    return v
+  }
+
+  let end = 0
   let status = 'noPath'
-  while (open.size) {
-    const node = open.pop()
-    if (goal.isEnd(node)) {
+  while (nodes.size) {
+    const node = nodes.pop()
+    if (goal.isEnd(place(nodes.x[node], nodes.y[node], nodes.z[node]))) {
       end = node
       status = 'success'
       break
     }
-    if (frontier && node.f >= frontierScore) {
+    if (frontier && nodes.f[node] >= frontierScore) {
       end = frontier
       status = 'partial'
       break
     }
-    node.closed = true
-    const score = node.h + node.g * 0.1
+    nodes.closed[node] = 1
+    const score = nodes.h[node] + nodes.g[node] * 0.1
     if (score < bestScore) {
       best = node
       bestScore = score
@@ -835,12 +1258,23 @@ function search (grid, table, request, aborted = () => false) {
     expand(node)
     if (++expanded === 6000 || expanded === 24000) {
       weight = expanded === 6000 ? 2 : 3.5
-      for (const n of open.items) n.f = n.g + n.h * weight
-      open.sort()
+      for (let i = 0; i < nodes.size; i++) nodes.f[nodes.queue[i]] = rank(nodes.queue[i])
+      nodes.sort()
+    }
+    if (early && (expanded & 127) === 0 && performance.now() - began >= earlyAt) {
+      views.clear() // ways change while the search goes on
+      const candidates = Array.from(nodes.queue.subarray(0, Math.min(24, nodes.size)), view)
+      const found = committed(view(best), candidates, performance.now() - began >= 2 * (rules.earlyMs ?? EARLY))
+      if (found) {
+        const steps = found.map((n) => step(world, n))
+        careful(world, steps, start.H ?? start.y)
+        early({ status: 'partial', early: true, steps, expanded, time: performance.now() - began, cost: found[found.length - 1].g, left: found[found.length - 1].h })
+        early = null
+      } else earlyAt += 40
     }
     if ((expanded & 255) === 0) {
       if (aborted()) return { status: 'aborted', steps: [], expanded }
-      if (expanded >= MAX_NODES || performance.now() - began > budget) {
+      if (expanded >= (rules.maxNodes ?? MAX_NODES) || performance.now() - began > budget) {
         status = 'timeout'
         break
       }
@@ -858,6 +1292,8 @@ function search (grid, table, request, aborted = () => false) {
     } else end = best
   }
 
+  views.clear()
+  end = view(end)
   let steps = []
   for (let n = end; n && n.parent; n = n.parent) steps.push(n)
   steps.reverse()
@@ -880,7 +1316,7 @@ function search (grid, table, request, aborted = () => false) {
     steps: steps.map((n) => step(world, n))
   }
   careful(world, result.steps, start.H ?? start.y)
-  if (status === 'noPath' || status === 'timeout') result.reason = explain(world, goal, best, first, expanded, status)
+  if (status === 'noPath' || status === 'timeout') result.reason = explain(world, goal, view(best), view(first), expanded, status)
   return result
 }
 

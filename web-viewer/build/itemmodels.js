@@ -7,7 +7,7 @@ const { createCanvas, loadImage } = require('canvas')
 const { clientJar } = require('./clientjar')
 
 const COLUMNS = 64
-const DISPLAYS = ['thirdperson_righthand', 'thirdperson_lefthand', 'firstperson_righthand', 'firstperson_lefthand', 'ground', 'head', 'gui']
+const DISPLAYS = ['thirdperson_righthand', 'thirdperson_lefthand', 'firstperson_righthand', 'firstperson_lefthand', 'ground', 'head', 'gui', 'fixed']
 const DIRS = ['down', 'up', 'north', 'south', 'west', 'east']
 // where a point lies on the texture of a face with this direction
 const UV_AT = [(x, y, z) => [x, 16 - z], (x, y, z) => [x, z], (x, y, z) => [16 - x, 16 - y], (x, y, z) => [x, 16 - y], (x, y, z) => [z, 16 - y], (x, y, z) => [16 - z, 16 - y]]

@@ -95,9 +95,8 @@ class Recorder {
     this.saved = now
     const last = frames.findLast((f) => f.m.t === 'k')?.m ?? first
     const [cx, cz] = [Math.floor(last.p[0] / 16), Math.floor(last.p[2] / 16)]
-    const columns = (radius) => [...world.columns.values()]
-      .filter((e) => Math.max(Math.abs(e.x - cx), Math.abs(e.z - cz)) <= radius)
-      .map((e) => world.pack(e).toString('base64'))
+    const near = (radius) => [...world.columns.values()].filter((e) => Math.max(Math.abs(e.x - cx), Math.abs(e.z - cz)) <= radius)
+    const columns = (radius) => near(radius).map((e) => world.pack(e).toString('base64'))
     const data = {
       version: 1,
       time: now,
@@ -106,7 +105,8 @@ class Recorder {
       height: world.height,
       base: { tick: first, entities: [...base.entities.values()].filter((e) => e.info && e.move), state: base.state, cracks: [...base.cracks.values()] },
       frames: frames.map((f) => f.m),
-      columns: columns(RADIUS)
+      columns: columns(RADIUS),
+      signs: near(RADIUS).map((e) => world.signs(e)).filter(Boolean)
     }
     // the next death starts from here
     while (this.frames.length) this.fold(this.frames.shift().m)

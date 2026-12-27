@@ -480,7 +480,8 @@ module.exports = function createMesher (data, options = {}) {
     light.fill(0xf0)
     const i = step([1, 1, 1])
     states[i] = state
-    block(i, 0, 0, 0, 0, 0, null)
+    // a biome nobody has: grass and leaves take their plain green
+    block(i, 0, 0, 0, biomes.length, 0, null)
     return take()
   }
 

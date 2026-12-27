@@ -5,8 +5,8 @@
 // only holds while a bed stands there, so one bed stays behind where it is worth it (next to the
 // Nether portal, or instead of a bad world spawn) and is remembered as the home bed.
 const { Vec3 } = require('vec3')
-const { goto, tryGoto, skyHeight } = require('./move')
-const { dig, pickup } = require('./dig')
+const { goto, tryGoto, skyHeight, explore } = require('./move')
+const { dig, pickup, collect } = require('./dig')
 const { craft, ensurePlanks, packUpTable, isPlank, LOGS } = require('./craft')
 const { attack, weapon, threats } = require('./combat')
 
@@ -61,6 +61,37 @@ async function woolHunt (ctx) {
     await pickup(ctx, 6)
   }
   if (bot.entity.position.distanceTo(back) > 6) await tryGoto(ctx, new ctx.goals.GoalNear(back.x, back.y, back.z, 2), { timeout: 20000 })
+}
+
+// Go and get a bed: wool from sheep, wherever they are, and a few logs. Gives up after a while.
+async function fetchBed (ctx, { seconds = 300 } = {}) {
+  const { bot } = ctx
+  if (!overworld(ctx)) return false
+  const deadline = Date.now() + seconds * 1000
+  const flags = bot.registry.entitiesByName.sheep.metadataKeys
+  const meta = (e, key) => e.metadata?.[flags.indexOf(key)]
+  while (!ctx.item(BED) && Date.now() < deadline) {
+    await ctx.checkpoint()
+    if (wool(ctx)[1] >= 3) {
+      if (ctx.count(isPlank) + 4 * ctx.count(LOGS) < 7) await collect(ctx, LOGS, LOGS, 2, { maxSeconds: 120 })
+      await craftBed(ctx)
+      continue
+    }
+    // one color will do: the one there is most of already, else any
+    const prey = bot.nearestEntity((e) => e.name === 'sheep' && !ctx.blacklist.has(e.id) && !meta(e, 'baby') &&
+      !((meta(e, 'wool') || 0) & 16) && e.position.distanceTo(bot.entity.position) < 64)
+    if (!prey) {
+      ctx.think('Looking for sheep, I want a bed to wake up in')
+      await explore(ctx, 64)
+      continue
+    }
+    ctx.think('Getting wool for a bed')
+    const where = prey.position
+    if (!await attack(ctx, prey, { timeout: 30000 })) ctx.blacklist.add(prey.id)
+    await tryGoto(ctx, new ctx.goals.GoalNear(where.x, where.y, where.z, 1), { timeout: 8000 })
+    await pickup(ctx, 8)
+  }
+  return !!ctx.item(BED)
 }
 
 // Two free cells in a row on solid ground: the bot looks along them, so the bed lies that way.
@@ -259,4 +290,4 @@ async function abandon (ctx) {
   ctx.memory.set('spawnBed', null)
 }
 
-module.exports = { BED, craftBed, woolHunt, sleep, settle, born, abandon, makeHome, placeBed, takeBed, wool }
+module.exports = { BED, craftBed, fetchBed, woolHunt, sleep, settle, born, abandon, makeHome, placeBed, takeBed, wool }

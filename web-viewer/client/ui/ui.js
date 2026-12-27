@@ -74,6 +74,19 @@ function slots (grid, items, held) {
   })
 }
 
+// ten bubbles above the food, the first one at the right; only while some air is missing.
+// air: 0 to 20 as the bot reports it, two to a bubble, an odd one is just popping
+function bubbles (node, air) {
+  node.hidden = !(air != null && air < 20)
+  if (node.hidden) return
+  while (node.children.length < 10) node.append(el('span'))
+  const level = Math.max(0, air)
+  Array.from(node.children).forEach((icon, n) => {
+    const name = n < Math.floor(level / 2) ? 'full' : n === Math.floor(level / 2) && level % 2 ? 'burst' : 'empty'
+    if (icon.className !== name) icon.className = name
+  })
+}
+
 const age = (seconds) => seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min` : `${Math.floor(seconds / 3600)} h`
 
-module.exports = { age, $, el, text, duration, stopwatch, delta, when, DIMENSIONS, fill, slots }
+module.exports = { age, bubbles, $, el, text, duration, stopwatch, delta, when, DIMENSIONS, fill, slots }

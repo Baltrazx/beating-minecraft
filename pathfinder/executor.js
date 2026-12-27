@@ -311,6 +311,13 @@ class Executor {
       return bot.entity.swimming || (this.world().f(Math.floor(p.x), Math.floor(p.y + 1.62), Math.floor(p.z)) & F.WATER) !== 0
     }
     for (let i = 0; this.floatWhileBusy && i < 40 && under(); i++) await bot.waitForTicks(1)
+    // Digging below in water: afloat it takes five times as long again, so to the bottom first.
+    if (!this.floatWhileBusy && bot.entity.isInWater) {
+      const sneaking = this.sneakWhileBusy
+      this.sneakWhileBusy = true
+      for (let i = 0; i < 30 && bot.entity.isInWater && !bot.entity.onGround && generation === this.generation; i++) await bot.waitForTicks(1)
+      this.sneakWhileBusy = sneaking
+    }
     if (generation !== this.generation) return
     for (const [x, y, z] of cells) {
       const position = new Vec3(x, y, z)

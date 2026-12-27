@@ -13,9 +13,9 @@ const LIMIT = 10 * MINUTE
 const PATIENCE = 30 * MINUTE
 const WAITING = /^(Smelting|Dug in|Sleeping|Waiting at the)/
 // walking away from these loses nothing: another goal can be worked on meanwhile
-const DEFERRABLE = new Set(['food', 'armor', 'diamonds', 'goldboots', 'archery'])
+const DEFERRABLE = new Set(['food', 'armor', 'diamonds', 'goldboots'])
 // what counts as getting something done when the pile of it grows
-const RELEVANT = /_log$|_planks$|^stick$|coal|raw_|_ingot$|diamond|_ore$|pickaxe|sword|_axe$|helmet|chestplate|leggings|boots|bucket|shield|flint|obsidian|blaze|ender|arrow|^bow$|cooked_|beef|porkchop|mutton|chicken|bread|apple|wool|_bed$|furnace/
+const RELEVANT = /_log$|_planks$|^stick$|coal|raw_|_ingot$|diamond|_ore$|pickaxe|sword|_axe$|helmet|chestplate|leggings|boots|bucket|shield|flint|obsidian|blaze|ender|arrow|^bow$|emerald|fletching|cooked_|beef|porkchop|mutton|chicken|bread|apple|wool|_bed$|furnace/
 const MAX_ENTRIES = 60
 
 const file = path.join(dataDir, 'weakness.json')
@@ -106,7 +106,8 @@ function progressed (ctx, state, now) {
 
   // things that only show in memory: portal blocks cast, places found, stages reached
   const marks = [ctx.memory.get('life')?.length, ctx.memory.get('castSite')?.cast, !!ctx.memory.get('portalSite'),
-    !!ctx.memory.get('fortress'), !!ctx.memory.get('strongholdXZ'), !!ctx.memory.get('endPortal')].join()
+    !!ctx.memory.get('fortress'), !!ctx.memory.get('strongholdXZ'), !!ctx.memory.get('endPortal'),
+    !!ctx.memory.get('village'), ctx.rerolls].join()
   if (marks !== state.marks) moved = true
   state.marks = marks
 
@@ -128,7 +129,7 @@ function look (ctx, now = Date.now()) {
     return
   }
   // the dragon fight is mostly waiting, and there is nowhere else to go
-  if (ctx.dimension() === 'end') return
+  if (ctx.dimension() === 'end' || ctx.holding) return
   if ((bot.isSleeping || WAITING.test(thought())) && state.waited < PATIENCE) {
     state.waited += gap
     state.since += gap

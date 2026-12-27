@@ -94,6 +94,8 @@ async function takeBed (ctx) {
   const names = Object.keys(mcData.blocksByName).filter((n) => BED.test(n))
   const pos = candidates(ctx, names)[0]
   if (!pos || guarded(ctx, pos)) return false
+  // somebody sleeps in it: villagers keep their beds
+  if (Object.values(bot.entities).some((e) => e.name === 'villager' && e.position.distanceTo(pos) < 48)) return false
   ctx.think('A bed: taking it along')
   ctx.blacklist.add(`c${pos}`)
   if (!await tryGoto(ctx, new ctx.goals.GoalLookAtBlock(pos, bot.world, { reach: 3.5 }), { timeout: 20000 })) return true

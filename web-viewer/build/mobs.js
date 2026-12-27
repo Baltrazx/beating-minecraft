@@ -23,9 +23,10 @@ const OTHERS = /^(end_crystal|player|minecart|.*_minecart|arrow|spectral_arrow|t
 const alias = (name) => ALIAS[name] || (/chest_(boat|raft)$/.test(name) ? 'chest_boat' : /_(boat|raft)$/.test(name) ? 'boat' : /_minecart$/.test(name) ? 'minecart' : name)
 // preferred variant where "default" is missing
 const VARIANT = { cat: 'tabby', axolotl: 'lucy', horse: 'brown', fox: 'red', llama: 'creamy', rabbit: 'brown', parrot: 'red_blue', ocelot: 'wild' }
-const SCALE = { giant: 6, player: 0.9375 }
+// the game's renderers draw some larger or smaller than their model
+const SCALE = { giant: 6, player: 0.9375, elder_guardian: 2.35, wither: 2, wither_skeleton: 1.2, husk: 1.0625, cave_spider: 0.7 }
 // their bodies lie flat in the game, which the model files don't say (bone names)
-const TILT = { cat: ['body', 'tail1', 'tail2'], ocelot: ['body', 'tail1', 'tail2'], polar_bear: ['body'], wolf: ['body', 'upperBody'] }
+const TILT = { fox: ['body', 'tail'], cat: ['body', 'tail1', 'tail2'], ocelot: ['body', 'tail1', 'tail2'], polar_bear: ['body'], wolf: ['body', 'upperBody'] }
 
 function git (...args) {
   execFileSync('git', args, { cwd: source, stdio: 'inherit' })
@@ -147,7 +148,9 @@ function readTga (file) {
 function copyTexture (texture, out) {
   const png = path.join(pack, `${texture}.png`)
   if (fs.existsSync(png)) return fs.copyFileSync(png, out)
-  const { width, height, pixels } = readTga(path.join(pack, `${texture}.tga`))
+  const { width, height, pixels, mask } = readTga(path.join(pack, `${texture}.tga`))
+  // the villagers' work clothes are the exception: there alpha does mean see-through
+  if (texture.includes('/professions/')) for (let i = 0; i < mask.length; i++) pixels[i * 4 + 3] = mask[i]
   const canvas = createCanvas(width, height)
   const g = canvas.getContext('2d')
   const image = g.createImageData(width, height)
@@ -156,10 +159,87 @@ function copyTexture (texture, out) {
   fs.writeFileSync(out, canvas.toBuffer('image/png'))
 }
 
+// The Bedrock file leaves it to animations to put the enderman together: the head sits inside the
+// body, the right arm too, and the legs reach into the ground.
+function fixEnderman (model) {
+  const place = (name, [x, y], pivot) => {
+    const bone = model.bones.find((b) => b.name === name)
+    if (!bone) return
+    bone.cubes = bone.cubes.map((c) => ({ ...c, origin: [x ?? c.origin[0], y ?? c.origin[1], c.origin[2]] }))
+    if (pivot) bone.pivot = pivot
+  }
+  place('head', [null, 38], [0, 38, 0])
+  place('hat', [null, 38], [0, 38, 0])
+  place('rightArm', [-6, null], [-5, 36, 0])
+  place('rightLeg', [null, 0], [-2, 30, 0])
+  place('leftLeg', [null, 0], [2, 30, 0])
+}
+
+// The Bedrock file holds one piece each of neck, tail and wing side and leaves it to animations
+// and the renderer to repeat and place them. Put the dragon together as it looks in flight
+// (16 units are one block, front is -z).
+function fixDragon (model) {
+  const cubes = Object.fromEntries(model.bones.map((b) => [b.name, b.cubes || []]))
+  const bones = []
+  // cubes moved by `by`; with `mirror` over to the other side
+  const add = (name, from, by, { parent, pivot = [0, 0, 0], rotation, mirror } = {}) => bones.push({
+    name,
+    ...(parent && { parent }),
+    pivot,
+    ...(rotation && { rotation }),
+    cubes: cubes[from].map((c) => {
+      const origin = c.origin.map((o, i) => o + by[i])
+      if (mirror) origin[0] = -origin[0] - c.size[0]
+      return { ...c, origin, ...(mirror && { mirror: true }) }
+    })
+  })
+  add('body', 'body', [0, 20, -32])
+  // five pieces of neck forward and up to the head, twelve of tail behind
+  for (let i = 0; i < 5; i++) add(`neck${i}`, 'neck', [0, 4 + i, -29 - i * 10])
+  add('head', 'head', [0, 9, -68], { pivot: [0, 33, -74] })
+  add('jaw', 'jaw', [0, 9, -68], { parent: 'head', pivot: [0, 29, -76], rotation: [12, 0, 0] })
+  for (let i = 0; i < 12; i++) add(`tail${i}`, 'neck', [0, 5 - Math.floor(i * i / 16), 37 + i * 10])
+  // wings: the file has the one reaching towards -x, at x -12..-68 with the tip beyond
+  const wing = cubes.wing.map((c) => ({ ...c }))
+  for (const [side, mirror] of [['', false], ['1', true]]) {
+    const x = mirror ? 1 : -1
+    cubes.wing = wing
+    add(`wing${side}`, 'wing', [0, 17, -20], { pivot: [12 * x, 36, -18], rotation: [0, 0, 12 * x], mirror })
+    add(`wingtip${side}`, 'wingtip', [-12, 11, -18], { parent: `wing${side}`, pivot: [68 * x, 36, -18], rotation: [0, 0, -22 * x], mirror })
+  }
+  // legs tucked back under the body: upper part, lower part, foot, each hanging on the one above
+  for (const [kind, hip, sizes] of [['front', [12, 24, -18], [24, 24]], ['rear', [16, 24, 24], [32, 32]]]) {
+    for (const [side, x] of [['', -1], ['1', 1]]) {
+      const [px, py, pz] = [hip[0] * x, hip[1], hip[2]]
+      const part = (name, from, top, pivot, parent, turn) => {
+        const cube = cubes[from][0]
+        const [w, h, d] = cube.size
+        bones.push({ name: name + side, ...(parent && { parent: parent + side }), pivot, rotation: [turn, 0, 0], cubes: [{ ...cube, origin: [px - w / 2, top - h, pz - d / 2] }] })
+      }
+      const knee = py - sizes[0] + 6
+      const ankle = knee - sizes[1] + 6
+      part(`${kind}leg`, `${kind}leg`, py + 4, [px, py, pz], null, 60)
+      part(`${kind}legtip`, `${kind}legtip`, knee + 3, [px, knee, pz], `${kind}leg`, -30)
+      const foot = cubes[`${kind}foot`][0]
+      bones.push({ name: `${kind}foot${side}`, parent: `${kind}legtip${side}`, pivot: [px, ankle, pz], rotation: [30, 0, 0],
+        cubes: [{ ...foot, origin: [px - foot.size[0] / 2, ankle - foot.size[1] + 2, pz - foot.size[2] * 0.75] }] })
+    }
+  }
+  model.bones = bones
+}
+
+// The shaft's picture has the feathers at its left edge: turn it round so that they end up at the
+// back, where the crossed piece is.
+function fixArrow (model) {
+  for (const bone of model.bones) {
+    bone.cubes = (bone.cubes || []).map((c) => c.uv?.east ? { ...c, uv: { east: { uv: [16, 0], uv_size: [-16, 5] } } } : c)
+  }
+}
+
 // wool of every colour: in the sheep's file alpha 255 marks what gets dyed, a nearly invisible one the skin
 const WOOL = [0xf9fffe, 0xf9801d, 0xc74ebd, 0x3ab3da, 0xfed83d, 0x80c71f, 0xf38baa, 0x474f52, 0x9d9d97, 0x169c9c, 0x8932b8, 0x3c44aa, 0x835432, 0x5e7c16, 0xb02e26, 0x1d1d21]
-function sheepColors (dist, sheep) {
-  const { width, height, pixels, mask } = readTga(path.join(pack, 'textures/entity/sheep/sheep.tga'))
+function sheepColors (dist, sheep, prefix = '') {
+  const { width, height, pixels, mask } = readTga(path.join(pack, `textures/entity/sheep/sheep${prefix && '_baby'}.tga`))
   WOOL.forEach((color, n) => {
     const canvas = createCanvas(width, height)
     const g = canvas.getContext('2d')
@@ -170,9 +250,157 @@ function sheepColors (dist, sheep) {
       for (let c = 0; c < 3; c++) image.data[i * 4 + c] = pixels[i * 4 + c] * ((color >> (16 - c * 8)) & 255) / 255
     }
     g.putImageData(image, 0, 0)
-    fs.writeFileSync(path.join(dist, 'mobs', `sheep_wool${n}.png`), canvas.toBuffer('image/png'))
-    sheep.textures[`wool${n}`] = `mobs/sheep_wool${n}.png`
+    fs.writeFileSync(path.join(dist, 'mobs', `sheep_${prefix}wool${n}.png`), canvas.toBuffer('image/png'))
+    sheep.textures[`${prefix}wool${n}`] = `mobs/sheep_${prefix}wool${n}.png`
   })
+}
+
+// ---- what the files leave to animations and render controllers ----
+const bone = (model, name) => model.bones.find((b) => b.name.toLowerCase() === name.toLowerCase())
+// drop these bones and whatever hangs on them
+function without (model, names) {
+  const gone = new Set(names.map((n) => n.toLowerCase()))
+  for (let n = 0; n !== gone.size;) {
+    n = gone.size
+    for (const b of model.bones) if (gone.has(b.parent?.toLowerCase())) gone.add(b.name.toLowerCase())
+  }
+  model.bones = model.bones.filter((b) => !gone.has(b.name.toLowerCase()))
+}
+// bones that are only there with a saddle or a chest (see Actor.build)
+function onlyWith (model, what, names) {
+  for (const name of names) {
+    const b = bone(model, name)
+    if (b) b.only = what
+  }
+}
+const move = (model, names, by) => {
+  for (const name of names) {
+    const b = bone(model, name)
+    if (!b) continue
+    b.pivot = (b.pivot || [0, 0, 0]).map((v, i) => v + by[i])
+    b.cubes = (b.cubes || []).map((c) => ({ ...c, origin: c.origin.map((v, i) => v + by[i]), ...(c.pivot && { pivot: c.pivot.map((v, i) => v + by[i]) }) }))
+  }
+}
+const setOrigin = (model, name, origin) => {
+  const b = bone(model, name)
+  if (b) b.cubes = b.cubes.map((c) => ({ ...c, origin }))
+}
+
+// the twelve rods circle the head in three rings
+function fixBlaze (model) {
+  const rings = [{ radius: 9, height: 2, start: 0 }, { radius: 7, height: -2, start: 45 }, { radius: 5, height: -11, start: 27 }]
+  for (let i = 0; i < 12; i++) {
+    const { radius, height, start } = rings[i >> 2]
+    const angle = (start + (i % 4) * 90) * Math.PI / 180
+    setOrigin(model, `upperBodyParts${i}`, [Math.cos(angle) * radius - 1, 16 + height + Math.cos(i * 0.5), Math.sin(angle) * radius - 1])
+  }
+}
+
+// spikes on the twelve edges of the body, the tail in one line behind it, the eye on the front
+function fixGuardian (model) {
+  const edges = [[0, 16, 8], [0, 16, -8], [8, 16, 0], [-8, 16, 0], [-8, 8, -8], [8, 8, -8], [8, 8, 8], [-8, 8, 8], [0, 0, 8], [0, 0, -8], [8, 0, 0], [-8, 0, 0]]
+  edges.forEach((at, i) => {
+    const spike = bone(model, `spikepart${i}`)
+    if (!spike) return
+    spike.pivot = at
+    spike.cubes = spike.cubes.map((c) => ({ ...c, origin: [at[0] - 1, at[1] - 4.5, at[2] - 1] }))
+  })
+  setOrigin(model, 'eye', [-1, 7, -8.6])
+  setOrigin(model, 'tailpart1', [-1.5, 6.5, 14])
+  setOrigin(model, 'tailpart2', [-1, 7, 20])
+  const tip = bone(model, 'tailpart2')
+  if (tip?.cubes[1]) tip.cubes[1] = { ...tip.cubes[1], origin: [-0.5, 3.5, 23] }
+}
+
+// Two glass cages and the core, turned against each other, floating above the bedrock slab.
+function fixCrystal (model) {
+  const cube = (name) => bone(model, name)?.cubes[0]
+  const base = { ...cube('base'), origin: [-12, 0, -12] }
+  delete base.rotation
+  const glass = (name, inflate, parent, rotation) => ({ name, ...(parent && { parent }), pivot: [0, 28, 0], rotation, cubes: [{ ...cube(name), origin: [-8, 20, -8], inflate }] })
+  model.bones = [
+    { name: 'base', pivot: [0, 0, 0], cubes: [base] },
+    glass('outerglass', 0, null, [35, 15, -35]),
+    glass('innerglass', -1, 'outerglass', [35, 15, -35]),
+    glass('crystal', -2.6, 'innerglass', [35, 15, -35])
+  ]
+}
+
+// The inner body with the face, inside a clear outer one.
+function fixSlime (model, outer) {
+  model.bones.push({ name: 'outer', pivot: [0, 0, 0], cubes: outer.bones.find((b) => b.name === 'cube').cubes.map((c) => ({ ...c, translucent: true })) })
+}
+
+// the straw hat's brim is stored upright, in front of the face
+function flattenBrim (model) {
+  const brim = bone(model, 'brim')
+  delete brim?.bind_pose_rotation
+  if (brim) brim.cubes = brim.cubes.map((c) => ({ ...c, origin: [-8, 22.5, -0.5], pivot: [0, 30.5, 0], rotation: [90, 0, 0] }))
+}
+
+// arms folded in front of the belly
+function foldArms (model) {
+  const arms = bone(model, 'arms')
+  if (arms) arms.pose = { rotation: [-43, 0, 0], position: [0, -1, -1] }
+}
+
+const SADDLE = ['Saddle', 'Bridle', 'BitL', 'BitR', 'ReinsL', 'ReinsR']
+function fixHorse (model, name) {
+  onlyWith(model, 'saddle', SADDLE)
+  onlyWith(model, 'chest', ['BagL', 'BagR'])
+  // one file for horses and mules, with both pairs of ears
+  without(model, /^(donkey|mule)$/.test(name) ? ['EarL', 'EarR'] : ['MuleEarL', 'MuleEarR'])
+}
+
+// the legs hang under a body that leans forward, with the tail joined to it
+function fixParrot (model) {
+  const body = bone(model, 'body')
+  const tail = bone(model, 'tail')
+  if (!body || !tail) return
+  body.rotation = [28, 0, 0]
+  tail.pivot = [0, 2, -2]
+  tail.rotation = [22, 0, 0]
+  tail.cubes = tail.cubes.map((c) => ({ ...c, origin: [-1.5, -1.6, -2.5] }))
+  for (const name of ['leg0', 'leg1']) {
+    const leg = bone(model, name)
+    delete leg.parent
+    leg.cubes = leg.cubes.map((c) => ({ ...c, origin: [c.origin[0], 0, -1], size: [1, 2.4, 1] }))
+  }
+  const feather = bone(model, 'feather')
+  if (feather) feather.rotation = [-13, 0, 0]
+}
+
+function fixModel (name, model, outerSlime) {
+  if (/villager|wandering_trader/.test(name)) flattenBrim(model)
+  if (name === 'enderman') fixEnderman(model)
+  else if (/(^|_)arrow$/.test(name)) fixArrow(model)
+  else if (name === 'ender_dragon') fixDragon(model)
+  else if (name === 'blaze') fixBlaze(model)
+  else if (/guardian$/.test(name)) fixGuardian(model)
+  else if (name === 'end_crystal') fixCrystal(model)
+  else if (name === 'slime' && outerSlime) fixSlime(model, outerSlime)
+  else if (/^(villager|wandering_trader|witch)$/.test(name)) foldArms(model)
+  else if (/^(evoker|illusioner)$/.test(name)) {
+    foldArms(model)
+    without(model, ['rightArm', 'leftArm'])
+  } else if (name === 'vindicator') without(model, ['arms'])
+  else if (/(^|_)(horse|donkey|mule)$/.test(name)) fixHorse(model, name)
+  else if (/^camel/.test(name)) onlyWith(model, 'saddle', ['saddle', 'bridle', 'reins'])
+  else if (/llama$/.test(name)) onlyWith(model, 'chest', ['chest1', 'chest2'])
+  else if (name === 'turtle') without(model, ['eggbelly'])
+  else if (name === 'fox') without(model, ['head_sleeping'])
+  // the block the jaws come out of is in the ground
+  else if (name === 'evoker_fangs') delete bone(model, 'base').cubes
+  else if (name === 'parrot') fixParrot(model)
+  // the mane sits in front of the body, not inside it
+  else if (name === 'wolf') setOrigin(model, 'upperBody', [-4, 12, -1])
+  // the file has them facing backwards
+  else if (/nautilus$/.test(name)) {
+    const root = bone(model, 'nautilus')
+    if (root) Object.assign(root, { pivot: [0, 0, 2.25], rotation: [0, 180, 0] })
+  } else if (/minecart$/.test(name)) move(model, model.bones.map((b) => b.name), [0, -18, 0])
+  else if (name === 'phantom') move(model, model.bones.map((b) => b.name), [0, -20, 0])
+  else if (/squid$/.test(name)) move(model, model.bones.map((b) => b.name), [0, 8, 0])
 }
 
 function build (dist) {
@@ -184,7 +412,9 @@ function build (dist) {
   fs.mkdirSync(path.join(dist, 'mobs'), { recursive: true })
   const mcData = require('minecraft-data')(require('../../config.json').version)
   // one shape: its bones with the fixed poses of the definition
-  const shape = (def, geometry, name) => {
+  const shape = (def, geometry, name, baby) => {
+    // a body that is longer than tall in the file lies flat already (most babies')
+    const upright = (bone) => !baby || bone.cubes?.[0]?.size[1] > bone.cubes?.[0]?.size[2]
     const pose = {}
     for (const [key, id] of Object.entries(def.animations || {})) {
       if (!/^(setup|default_pose|default_leg_pose|pose|body_pose)$/.test(key)) continue
@@ -200,7 +430,7 @@ function build (dist) {
       height: geometry.h || 64,
       bones: geometry.bones.filter((b) => !b.neverRender).map((b) => ({
         ...b,
-        bind_pose_rotation: TILT[name]?.includes(b.name) ? [90, 0, 0] : b.bind_pose_rotation,
+        bind_pose_rotation: TILT[name]?.includes(b.name) && upright(b) ? [90, 0, 0] : b.bind_pose_rotation,
         pose: pose[b.name.toLowerCase()]
       }))
     }
@@ -234,13 +464,27 @@ function build (dist) {
       if (copy) textures[key] = copy
     }
     const forms = {}
-    for (const form of ['baby', 'sheared', 'saddle']) {
+    for (const form of ['baby', 'sheared', 'saddle', 'mid', 'large', 'typeB']) {
       const other = def.geometry[form] && models[def.geometry[form]]
-      if (other) forms[form] = shape(def, other, name)
+      if (other) forms[form] = shape(def, other, name, form === 'baby')
     }
     out[name] = { texture: texture(main), textures, scale: SCALE[name] || 1, ...shape(def, geometry, name), forms }
   }
-  if (out.sheep) sheepColors(dist, out.sheep)
+  const outerSlime = models['geometry.slime.armor']
+  for (const [name, model] of Object.entries(out)) {
+    fixModel(name, model, outerSlime)
+    if (name === 'nautilus' && model.forms.baby) Object.assign(bone(model.forms.baby, 'nautilus_baby') ?? {}, { rotation: [0, 180, 0] })
+  }
+  // the armadillo curls up and unrolls: its animations, the grown one's and the baby's
+  if (out.armadillo) {
+    const clips = (prefix) => Object.fromEntries(['roll_up', 'unroll'].map((clip) => [clip, animations[`animation.armadillo.${prefix}${clip}`]]))
+    out.armadillo.roll = clips('')
+    if (out.armadillo.forms.baby) out.armadillo.forms.baby.roll = clips('baby_')
+  }
+  if (out.sheep) {
+    sheepColors(dist, out.sheep)
+    sheepColors(dist, out.sheep, 'baby_')
+  }
   fs.writeFileSync(path.join(dist, 'mobs.json'), JSON.stringify(out))
   console.log(`${Object.keys(out).length} mob models generated`)
 }

@@ -183,7 +183,19 @@ module.exports = async function buildBlocks (out, version) {
   // their skins are a second texture array of 64x64 layers, so a face can show any part of one
   const skins = []
   const skinOf = new Map()
+  // The End portal is drawn by the shader as layers of stars drifting over each other; the layer
+  // holds a piece of the game's picture of them.
+  let portal = -1
+  async function starfield () {
+    const stars = await source.image('entity/end_portal/end_portal')
+    const canvas = createCanvas(64, 64)
+    const g = canvas.getContext('2d')
+    g.drawImage(stars, 0, 0, 64, 64, 0, 0, 64, 64)
+    portal = skins.push(Buffer.from(g.getImageData(0, 0, 64, 64).data)) - 1
+    return { index: portal, scale: 4, size: 1 }
+  }
   async function skin (name) {
+    if (!skinOf.has(name) && name === 'entity/end_portal/end_portal') skinOf.set(name, starfield())
     if (!skinOf.has(name)) {
       skinOf.set(name, (async () => {
         const img = await source.image(name)
@@ -419,7 +431,7 @@ module.exports = async function buildBlocks (out, version) {
   fs.rmSync(path.join(out, 'blocks.json'), { force: true })
   // the state each block is shown in when it is held
   fs.writeFileSync(path.join(out, 'states.json'), JSON.stringify(Object.fromEntries(mcData.blocksArray.map((b) => [b.name, b.defaultState]))))
-  fs.writeFileSync(path.join(out, 'blocks-info.json'), JSON.stringify({ layers: layers.length, skins: skins.length }))
+  fs.writeFileSync(path.join(out, 'blocks-info.json'), JSON.stringify({ layers: layers.length, skins: skins.length, portal }))
   fs.writeFileSync(path.join(out, 'skins.bin'), zlib.deflateSync(Buffer.concat(skins), { level: 9 }))
   fs.writeFileSync(path.join(out, 'atlas.bin'), zlib.deflateSync(Buffer.concat(layers.map((l) => l.pixels)), { level: 9 }))
   if (missing.size) console.log('Missing textures:', [...missing].join(' '))

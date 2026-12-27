@@ -1,13 +1,18 @@
 const { goto } = require('./move')
-const { placeNearby } = require('./build')
+const { placeNearby, flooded, getDry } = require('./build')
 const { craft, ensurePlanks, isPlank } = require('./craft')
 const { collect, dig, pickup } = require('./dig')
 const containers = require('../brain/containers')
 
 async function furnaceBlock (ctx) {
   const { bot, mcData } = ctx
-  const found = bot.findBlock({ matching: mcData.blocksByName.furnace.id, maxDistance: 16 })
+  const me = bot.entity.position
+  const found = bot.findBlocks({ matching: mcData.blocksByName.furnace.id, maxDistance: 16, count: 8 })
+    .filter((p) => !flooded(bot, p))
+    .sort((a, b) => a.distanceTo(me) - b.distanceTo(me))
+    .map((p) => bot.blockAt(p))[0]
   if (found) {
+    await getDry(ctx)
     await goto(ctx, new ctx.goals.GoalNear(found.position.x, found.position.y, found.position.z, 2), { timeout: 20000 })
     return bot.blockAt(found.position)
   }
@@ -93,7 +98,7 @@ async function smelt (ctx, input, output, count) {
       await refuel(furnace, job.share)
       const raw = ctx.item(input)
       if (!raw) continue
-      job.left = Math.min(job.share, raw.count)
+      job.left = Math.min(job.share, ctx.count(input)) // it may lie in several stacks
       await furnace.putInput(raw.type, null, job.left)
     }
     const deadline = Date.now() + Math.max(...jobs.map((j) => j.share)) * 11000 + 30000
@@ -130,7 +135,10 @@ async function smelt (ctx, input, output, count) {
     }
     close()
   }
-  for (const block of blocks) await dig(ctx, bot.blockAt(block.position))
+  for (const block of blocks) {
+    const now = bot.blockAt(block.position)
+    if (now?.name === 'furnace') await dig(ctx, now) // one may be gone already
+  }
   await pickup(ctx, 6)
 }
 

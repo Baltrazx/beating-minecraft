@@ -3,20 +3,19 @@ const { goto, near, tryGoto, explore, NEIGHBOURS } = require('../skills/move')
 const { dig, pickup } = require('../skills/dig')
 const { placeAt } = require('../skills/build')
 const { craft, packUpTable } = require('../skills/craft')
-const { equip, equipArmor, tossJunk } = require('../skills/inventory')
-const { attack, weapon, visible, wearsGold, HOSTILE } = require('../skills/combat')
+const { FILLER, equip, equipArmor, tossJunk, faceAway } = require('../skills/inventory')
+const { center } = require('../skills/shelter')
+const { attack, weapon, visible, wearsGold, HOSTILE, atThroat } = require('../skills/combat')
 const bed = require('../skills/bed')
-const { watchLava } = require('../skills/lava')
 const stats = require('../brain/stats')
 const { fillWater, cobble, rethrowAbort, goldBoots, food, foodCount, iron } = require('./overworld')
 
-const FILLER = ['cobblestone', 'cobbled_deepslate', 'netherrack', 'dirt']
 const RETREAT = 15 // health at which to get out of the line of fire
 // more than the eyes need: a few may be lost or break
 const BLAZE_RODS = 9
 const PEARLS = 16
 // what to have along when going through the portal
-const COOKED_FOOD = 16
+const COOKED_FOOD = 32 // no portal and no trip with less
 const BLOCKS = 64
 const FREE_SLOTS = 6
 
@@ -590,7 +589,7 @@ async function scoopLava (ctx, lake) {
           rethrowAbort(ctx)(err)
           if (!await inch(ctx, spot.feet, 1)) throw err
         })
-      await centre(ctx)
+      await center(ctx)
       if (!sees(bot, bot.entity.position.offset(0, 1.62, 0), spot.lava)) throw new Error('Cannot see the lava')
       await useOn(ctx, 'bucket', spot.lava.offset(0.5, 0.8, 0.5))
       if (await until(ctx, () => ctx.count('lava_bucket') > 0, 3000)) {
@@ -908,7 +907,7 @@ async function castAtLake (ctx) {
   const buckets = () => ctx.count(['bucket', 'water_bucket', 'lava_bucket'])
   while (buckets() < 4 && ctx.count('iron_ingot') >= 6) await craft(ctx, 'bucket')
   await fillWater(ctx)
-  if (filler(ctx) === undefined || ctx.count(['cobblestone', 'cobbled_deepslate', 'netherrack', 'dirt']) < 32) {
+  if (filler(ctx) === undefined || ctx.count(FILLER) < 32) {
     await cobble(ctx, 40)
   }
   const deadline = Date.now() + 20 * 60000
@@ -1209,7 +1208,8 @@ async function travel (ctx, pos, range, attempts = 8) {
 }
 
 // The checklist before going through the portal. Whatever is missing is fetched; what cannot be
-// had right now is named in the log instead of holding up the journey for ever.
+// had right now is named in the log instead of holding up the journey for ever. Food is the
+// exception: without enough of it there is no journey.
 async function pack (ctx) {
   const { bot } = ctx
   const attempt = async (what, fn) => {
@@ -1238,13 +1238,12 @@ async function pack (ctx) {
     })
   }
   if (ctx.count(FILLER) < BLOCKS) await attempt('blocks', () => cobble(ctx, ctx.count(['cobblestone', 'cobbled_deepslate']) + BLOCKS - ctx.count(FILLER)))
-  for (let tries = 0; tries < 2 && foodCount(ctx) < COOKED_FOOD; tries++) await attempt('cooked food', () => food(ctx))
+  for (let tries = 0; tries < 3 && foodCount(ctx) < COOKED_FOOD; tries++) await attempt('cooked food', () => food(ctx, COOKED_FOOD))
   if (bot.inventory.emptySlotCount() < FREE_SLOTS) await attempt('room in the inventory', () => tossJunk(ctx))
   const missing = [
     !ctx.has('golden_boots') && 'gold boots',
     !ctx.has('shield') && 'shield',
     ctx.count(/_pickaxe$/) < 2 && 'two pickaxes',
-    foodCount(ctx) < COOKED_FOOD && `cooked food (${foodCount(ctx)}/${COOKED_FOOD})`,
     ctx.count(FILLER) < BLOCKS && `blocks (${ctx.count(FILLER)}/${BLOCKS})`,
     !ctx.has('flint_and_steel') && 'flint and steel',
     bot.inventory.emptySlotCount() < FREE_SLOTS && 'free inventory space',
@@ -1252,6 +1251,7 @@ async function pack (ctx) {
   ].filter(Boolean)
   if (missing.length) ctx.log.warn(`Going to the Nether without: ${missing.join(', ')}`)
   else ctx.log.add('info', 'Nether checklist complete')
+  if (foodCount(ctx) < COOKED_FOOD) throw new Error(`Not enough cooked food for the Nether (${foodCount(ctx)}/${COOKED_FOOD})`)
 }
 
 const lavaBeside = (ctx, p, range) => {
@@ -1389,7 +1389,7 @@ async function takeStep (ctx, step) {
   if (step.build && Object.values(bot.entities).some((e) => (e.name === 'blaze' || e.name === 'ghast') &&
     e.position.distanceTo(bot.entity.position) < 48)) {
     for (const side of [new Vec3(step.dir.z, 0, step.dir.x), new Vec3(-step.dir.z, 0, -step.dir.x)]) {
-      if (ctx.count(['cobblestone', 'cobbled_deepslate', 'netherrack', 'dirt']) < 8) break
+      if (ctx.count(FILLER) < 8) break
       try {
         await plug(ctx, floor.plus(side))
         await plug(ctx, step.next.plus(side))
@@ -1472,7 +1472,8 @@ async function gather (ctx, here) {
 
 // Returns true once within `range` of the target or `done()` says so, false when it gets nowhere.
 // The range is measured on the map; with `level` the height has to be reached too.
-async function march (ctx, target, { y = 70, range = 4, done, level, floor = -64, timeout = 5 * 60000, think } = {}) {
+// in the Nether never under the lava sea
+async function march (ctx, target, { y = 70, range = 4, done, level, floor = ctx.dimension() === 'nether' ? FLOOR : -64, timeout = 5 * 60000, think } = {}) {
   const { bot } = ctx
   const deadline = Date.now() + timeout
   const visits = new Map()
@@ -1561,66 +1562,93 @@ function spiralCorner ([x, z], leg) {
   return [x, z]
 }
 
+// The server says where the nearest fortress is (the bot needs the right to use /locate).
+// Returns [x, z], or null where the command is not allowed or nothing is found.
+async function locateFortress (ctx) {
+  const { bot } = ctx
+  let found = null
+  let refused = false
+  const read = (message) => {
+    const text = message.toString()
+    const at = /fortress.*\[(-?\d+), *(?:~|-?\d+), *(-?\d+)\]/.exec(text)
+    if (at) found = [Number(at[1]), Number(at[2])]
+    else if (/unknown or incomplete command|could not find|do not have permission/i.test(text)) refused = true
+  }
+  bot.on('message', read)
+  try {
+    bot.chat('/locate structure minecraft:fortress')
+    for (let i = 0; i < 150 && !found && !refused; i++) await ctx.sleep(200)
+  } finally {
+    bot.removeListener('message', read)
+  }
+  if (!found) ctx.log.warn(refused ? 'Not allowed to locate the fortress, searching for it' : 'No answer to /locate, searching for the fortress')
+  return found
+}
+
 async function findFortress (ctx) {
   const { bot, mcData } = ctx
-  const find = () => bot.findBlock({ matching: mcData.blocksByName.nether_bricks.id, maxDistance: 128 })
+  const find = (maxDistance = 128) => bot.findBlock({ matching: mcData.blocksByName.nether_bricks.id, maxDistance })
   const saved = ctx.memory.get('fortress')
-  if (saved && !find()) await march(ctx, new Vec3(...saved), { y: saved[1], range: 8 })
-  const search = ctx.memory.get('fortressSearch') ||
-    { origin: [Math.round(bot.entity.position.x), Math.round(bot.entity.position.z)], leg: 0 }
+  if (saved && !find()) await roamTo(ctx, new Vec3(...saved), () => !!find(48))
   const deadline = Date.now() + 30 * 60000
+  let located = find() ? null : ctx.memory.get('fortressAt') || await locateFortress(ctx)
   while (!find()) {
     await ctx.checkpoint()
     if (Date.now() > deadline) throw new Error('Found no fortress')
+    if (located) {
+      ctx.memory.set('fortressAt', located)
+      const goal = new Vec3(located[0], 0, located[1])
+      ctx.think(`Heading to the fortress at x=${located[0]}, z=${located[1]}`)
+      // arrived and nothing to see: the answer was no good here, search the usual way
+      if (await roamTo(ctx, goal, () => !!find(48), 5 * 60000) && !find()) {
+        ctx.memory.set('fortressAt', null)
+        located = null
+      }
+      continue
+    }
+    const search = ctx.memory.get('fortressSearch') ||
+      { origin: [Math.round(bot.entity.position.x), Math.round(bot.entity.position.z)], leg: 0 }
     const [x, z] = spiralCorner(search.origin, search.leg)
     // there, or lava and cliffs in the way: on to the next corner
-    await march(ctx, new Vec3(x, 0, z), { range: 24, done: () => !!find(), think: 'Suche eine Netherfestung' })
+    await march(ctx, new Vec3(x, 0, z), { range: 24, done: () => !!find(), think: 'Looking for a nether fortress' })
     if (!find()) ctx.memory.set('fortressSearch', { origin: search.origin, leg: ++search.leg })
   }
   const p = find().position
   ctx.memory.set('fortress', [p.x, p.y, p.z])
-  // up to it: the last stretch is for the pathfinder, inside the corridors
-  if (bot.entity.position.distanceTo(p) > 24) await march(ctx, p, { y: p.y + 1, range: 12, think: 'Gehe zur Festung' })
+  // up to it: on foot as far as that goes, the last stretch is for the pathfinder
+  if (bot.entity.position.distanceTo(p) > 48) await roamTo(ctx, p, () => bot.entity.position.distanceTo(p) <= 32)
+  if (bot.entity.position.distanceTo(p) > 24) await march(ctx, p, { y: p.y + 1, range: 12, think: 'Heading to the fortress' })
   return p
 }
 
-// Sending it again while the shield is already up changes nothing, so no state to keep in step.
+// Sending it again while the shield is already up changes nothing. bot.shieldUp is what combat.js
+// goes by: left out of step, it takes the shield for down and leaves it up.
 function shield (ctx, up) {
   const { bot } = ctx
-  if (up && bot.inventory.slots[45]?.name === 'shield') bot.activateItem(true)
-  else if (!up) bot.deactivateItem()
+  if (up && bot.inventory.slots[45]?.name === 'shield') {
+    bot.activateItem(true)
+    bot.shieldUp = true
+  } else if (!up) {
+    bot.deactivateItem()
+    bot.shieldUp = false
+  }
 }
 
 const blazes = (ctx, range) => Object.values(ctx.bot.entities)
   .filter((e) => e.name === 'blaze' && e.position.distanceTo(ctx.bot.entity.position) < range)
 
 const solid = (ctx, p) => ctx.bot.blockAt(p)?.boundingBox === 'block'
-const filler = (ctx) => ctx.item(['cobblestone', 'cobbled_deepslate', 'netherrack', 'dirt'])
+const filler = (ctx) => ctx.item(FILLER)
 
 async function plug (ctx, cell) {
   if (solid(ctx, cell) || !filler(ctx)) return
   await placeAt(ctx, filler(ctx).name, cell).catch(rethrowAbort(ctx))
 }
 
-// Straddling two blocks we would not fall into the hole we dig.
-async function centre (ctx) {
-  const { bot } = ctx
-  const mid = bot.entity.position.floored().offset(0.5, 0, 0.5)
-  bot.setControlState('sneak', true)
-  for (let i = 0; i < 15 && Math.hypot(mid.x - bot.entity.position.x, mid.z - bot.entity.position.z) > 0.2; i++) {
-    await bot.lookAt(mid.offset(0, 1.6, 0), true)
-    bot.setControlState('forward', true)
-    await ctx.sleep(50)
-    bot.setControlState('forward', false)
-    await ctx.sleep(100)
-  }
-  bot.setControlState('sneak', false)
-}
-
 // Two blocks down with a lid: a few seconds, and no fireball reaches us.
 async function digIn (ctx) {
   const { bot } = ctx
-  await centre(ctx)
+  await center(ctx)
   const top = bot.entity.position.floored()
   const hole = [top.offset(0, -1, 0), top.offset(0, -2, 0)]
   const safe = solid(ctx, top.offset(0, -3, 0)) && hole.every((p) => solid(ctx, p) && bot.canDigBlock(bot.blockAt(p)) &&
@@ -1658,7 +1686,7 @@ async function guard (ctx) {
 async function boxIn (ctx) {
   const { bot } = ctx
   if (!bot.entity.onGround || bot.entity.isInLava || ctx.count(FILLER) < 12) return false
-  await centre(ctx)
+  await center(ctx)
   const here = bot.entity.position.offset(0, 0.2, 0).floored()
   const blaze = nearestBlaze(ctx, 32)
   const towards = blaze ? blaze.position.minus(bot.entity.position) : new Vec3(0, 0, 0)
@@ -1684,6 +1712,14 @@ async function boxIn (ctx) {
 // to the last quiet spot.
 async function shelter (ctx, quiet) {
   const { bot } = ctx
+  const fight = async () => {
+    for (let foe = atThroat(bot); foe && weapon(ctx); foe = atThroat(bot)) {
+      await ctx.checkpoint()
+      await duel(ctx, foe, { lastHit: 0 })
+    }
+  }
+  await fight()
+  if (bot.health >= 18) return
   ctx.think('Hurt, taking cover')
   bot.pathfinder.setGoal(null)
   shield(ctx, false)
@@ -1718,6 +1754,7 @@ async function shelter (ctx, quiet) {
   // health only comes back slowly: stay until it is nearly full
   for (let i = 0; i < 90 && (bot.health < 18 || (bot.food <= 14 && foodCount(ctx))); i++) {
     shield(ctx, false) // no eating with the shield up
+    await fight() // one that got in under the cover
     await ctx.checkpoint() // eats
     if (!covered) await guard(ctx)
     await ctx.sleep(1000)
@@ -2225,8 +2262,8 @@ const FLOOR = 34
 
 async function roamTo (ctx, goal, done, timeout = 3 * 60000) {
   const { movements } = ctx
-  const deep = (block) => block.position.y < FLOOR ? 6 : 0
-  deep.describe = () => ({ type: 'floor', y: FLOOR, cost: 6 }) // the same, for our own pathfinder
+  const deep = (block) => block.position.y < FLOOR ? 40 : 0
+  deep.describe = () => ({ type: 'floor', y: FLOOR, cost: 40 }) // the same, for our own pathfinder
   movements.exclusionAreasStep.push(deep)
   try {
     return await roam(ctx, goal, done, timeout)
@@ -2234,6 +2271,10 @@ async function roamTo (ctx, goal, done, timeout = 3 * 60000) {
     movements.exclusionAreasStep.splice(movements.exclusionAreasStep.indexOf(deep), 1)
   }
 }
+
+// a ghast that may shoot, or its fireball already on the way
+const underFire = (bot) => Object.values(bot.entities).some((e) => (e.name === 'ghast' || e.name === 'fireball') &&
+  e.position.distanceTo(bot.entity.position) < 64)
 
 async function roam (ctx, goal, done, timeout) {
   const { bot } = ctx
@@ -2252,11 +2293,29 @@ async function roam (ctx, goal, done, timeout) {
     const report = (how) => ctx.log.add('info', `Nether walk: ${how} ${flatTo(bot.entity.position, from).toFixed(0)} blocks in ${((Date.now() - since) / 1000).toFixed(0)}s`)
     // a ghast's fireball throws us off a ledge unless we walk braced, which only our own steps do
     if (walled > 0) walled--
-    else if (!Object.values(bot.entities).some((e) => e.name === 'ghast' && e.position.distanceTo(from) < 64)) {
-      // a search that takes long rarely ends well: better dig and bridge the hop ourselves
-      const arrived = await tryGoto(ctx, new ctx.goals.GoalNearXZ(x, z, 5), { timeout: 10000 })
-      report(arrived ? 'path' : 'path gave up')
-      if (!arrived) walled = 2
+    else if (!underFire(bot)) {
+      // A ghast turning up on the way ends the leg too: the rest is walked braced. So does not
+      // getting anywhere for a while. A leg that is merely long runs on: cut off after a fixed
+      // time, it was followed by two hops of our own steps, at a quarter of the speed. Ground
+      // covered counts, not ground gained: the way round a lake of lava starts off sideways.
+      let anchor = from
+      let moved = Date.now()
+      const watch = setInterval(() => {
+        if (bot.entity.position.distanceTo(anchor) > 4) {
+          anchor = bot.entity.position.clone()
+          moved = Date.now()
+        }
+        if (underFire(bot) || Date.now() - moved > 9000) bot.pathfinder.setGoal(null)
+      }, 200)
+      let arrived
+      try {
+        arrived = await tryGoto(ctx, new ctx.goals.GoalNearXZ(x, z, 5), { timeout: 30000 })
+      } finally {
+        clearInterval(watch)
+      }
+      report(arrived ? 'path' : underFire(bot) ? 'ghast, leaving the path after' : 'path gave up')
+      // one that got a fair way is worth asking again
+      if (!arrived && flatTo(bot.entity.position, from) < 16) walled = 2
     }
     if (flatTo(bot.entity.position, from) < 16) {
       since = Date.now()
@@ -2285,7 +2344,7 @@ async function roofOver (ctx) {
   const { bot } = ctx
   if (roofed(ctx)) return true
   if (!bot.entity.onGround || ctx.count(FILLER) < 12) return false
-  await centre(ctx)
+  await center(ctx)
   const c = bot.entity.position.offset(0, 0.2, 0).floored()
   // the pillar that carries it goes where nobody stands
   const taken = (p) => Object.values(bot.entities).some((e) => e.name === 'enderman' &&
@@ -2365,7 +2424,7 @@ async function duel (ctx, foe, state) {
   bot.pathfinder.setGoal(null)
   const sword = weapon(ctx)
   if (sword && bot.heldItem?.name !== sword.name) await bot.equip(sword, 'hand')
-  while (bot.entities[foe.id] && bot.health > 6 && foe.position.distanceTo(bot.entity.position) < 6) {
+  while (bot.entities[foe.id] && (bot.health > 6 || atThroat(bot)) && foe.position.distanceTo(bot.entity.position) < 6) {
     if (ctx.aborted) throw new ctx.Abort(ctx.aborted)
     // between swings, or while it has teleported off, the shield faces it
     if (!await strike(ctx, state)) {
@@ -2418,6 +2477,15 @@ async function pearls (ctx, enterNether, needed = PEARLS) {
   const careful = { scafoldingBlocks: [], allow1by1towers: false, maxDropDown: 2, allowSprinting: false, allowParkour: false }
   const usual = Object.fromEntries(Object.keys(careful).map((key) => [key, ctx.movements[key]]))
   Object.assign(ctx.movements, careful)
+  // the long ways between them are run as usual, as long as there is none about to look at
+  const travel = async (walk) => {
+    if (!endermen(20).length) Object.assign(ctx.movements, { allowSprinting: usual.allowSprinting, allowParkour: usual.allowParkour })
+    try {
+      return await walk()
+    } finally {
+      Object.assign(ctx.movements, careful)
+    }
+  }
   try {
     while (ctx.count('ender_pearl') + ctx.count('ender_eye') < needed) {
       await ctx.checkpoint()
@@ -2468,12 +2536,12 @@ async function pearls (ctx, enterNether, needed = PEARLS) {
         ctx.think('Looking for a warped forest')
         const cue = warpedCue(ctx)
         if (cue) {
-          await roamTo(ctx, cue, found)
+          await travel(() => roamTo(ctx, cue, found))
           // there, or no way there: not this one again
           if (!found()) ctx.blacklist.add(`w${cue.x >> 5},${cue.z >> 5}`)
         } else {
           const [x, z] = spiralCorner(search.origin, search.leg)
-          const there = await roamTo(ctx, new Vec3(x, 0, z), () => found() || !!warpedCue(ctx))
+          const there = await travel(() => roamTo(ctx, new Vec3(x, 0, z), () => found() || !!warpedCue(ctx)))
           if (there || (!found() && !warpedCue(ctx))) ctx.memory.set('warpedSearch', { origin: search.origin, leg: search.leg + 1 })
         }
         looked = 0
@@ -2498,8 +2566,8 @@ async function pearls (ctx, enterNether, needed = PEARLS) {
         const far = forest.filter((p) => flatTo(p, me) > 32 && Math.abs(p.y - me.y) < 24 && p.y > FLOOR)
         const to = far[Math.floor(Math.random() * far.length)]
         looked = 0
-        if (to) await tryGoto(ctx, new ctx.goals.GoalNearXZ(to.x, to.z, 8), { timeout: 30000 })
-        else await explore(ctx, 32)
+        if (to) await travel(() => tryGoto(ctx, new ctx.goals.GoalNearXZ(to.x, to.z, 8), { timeout: 30000 }))
+        else await travel(() => explore(ctx, 32))
         continue
       }
       // out of reach for long: leave him be
@@ -2571,7 +2639,9 @@ async function dropWares (ctx, piglins) {
   const near = piglins[0]?.position
   const away = near ? me.offset((me.x - near.x) * 4, 1, (me.z - near.z) * 4) : me.offset(4, 1, 0)
   await bot.lookAt(away, true)
-  for (const item of bot.inventory.items()) if (WORTHLESS.test(item.name)) await bot.tossStack(item)
+  const worthless = bot.inventory.items().filter((i) => WORTHLESS.test(i.name))
+  if (worthless.length) await faceAway(ctx)
+  for (const item of worthless) await bot.tossStack(item)
 }
 
 async function barter (ctx, enterNether, needed = PEARLS) {
@@ -2736,7 +2806,6 @@ const offPortal = (stage) => async (ctx, ...args) => {
   }
 }
 
-// Every stage that goes to or through the nether runs with an eye on lava.
 // A ghast's fireball can be sent back, whatever we are busy with.
 function watchFireballs (ctx) {
   const { bot } = ctx
@@ -2762,10 +2831,9 @@ function watchFireballs (ctx) {
   return () => bot.removeListener('physicsTick', tick)
 }
 
-const lavaSafe = (stage) => async (ctx, ...args) => {
-  const stopLava = watchLava(ctx)
-  const stopBalls = watchFireballs(ctx)
-  const stop = () => { stopLava(); stopBalls() }
+// for every stage that goes to or through the nether (lava is the business of hazards.js)
+const batting = (stage) => async (ctx, ...args) => {
+  const stop = watchFireballs(ctx)
   try {
     return await stage(ctx, ...args)
   } finally {
@@ -2773,4 +2841,4 @@ const lavaSafe = (stage) => async (ctx, ...args) => {
   }
 }
 
-module.exports = { march, findFortress, castPortal: lavaSafe(castPortal), obsidian, buildPortal, toNether: lavaSafe(toNether), toOverworld: lavaSafe(toOverworld), blazeRods: lavaSafe(offPortal(blazeRods)), pearls: lavaSafe(offPortal(pearls)), barter: lavaSafe(offPortal(barter)), usePortal, NEIGHBOURS }
+module.exports = { march, findFortress, castPortal: batting(castPortal), obsidian, buildPortal, toNether: batting(toNether), toOverworld: batting(toOverworld), blazeRods: batting(offPortal(blazeRods)), pearls: batting(offPortal(pearls)), barter: batting(offPortal(barter)), usePortal, NEIGHBOURS }

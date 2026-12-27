@@ -1,17 +1,18 @@
 // The public page of the main bot.
-const THREE = require('three')
 const { loadAssets } = require('./assets')
 const { View, createRenderer } = require('./view')
 const { perf } = require('./ui/perf')
-const { $, el, text, duration, stopwatch, DIMENSIONS, fill, slots } = require('./ui/ui')
+const { $, el, text, duration, stopwatch, DIMENSIONS, fill, slots, bubbles } = require('./ui/ui')
 const { decorate } = require('./ui/pixels')
 const { createRuns } = require('./ui/runs')
 const insights = require('./ui/insights')
 const { controlsTab } = require('./ui/controls')
 const { showBrief } = require('./ui/brief')
+const { bossBars } = require('./ui/boss')
 const { Replay } = require('./replay')
 const { createWindow } = require('./ui/window')
 const { settings, has } = require('./settings')
+const { flyPad } = require('./camera')
 
 decorate()
 const runs = createRuns({ onReplay: (death) => startReplay(death) })
@@ -25,7 +26,7 @@ let renderer = null
 let mode = 'third'
 let lastState = null
 const botWindow = createWindow('hover')
-stage.append(botWindow.node)
+stage.append(botWindow.node, flyPad())
 const LOOKING = 'Mouse: look · WASD, Space, Shift: fly · Wheel: speed · Esc or F: release'
 if (!has('distance')) settings.distance = 8
 let looking = false
@@ -34,6 +35,7 @@ let releasedAt = 0
 function setMode (next) {
   mode = next
   view?.setMode(mode)
+  stage.dataset.mode = mode
   document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode))
 }
 // the help line only while the mouse is taken: everything else is in the Controls tab
@@ -110,7 +112,6 @@ function animate (now) {
   perf.end(renderer, passed, `sections drawn ${view.terrain.stats.drawn} of ${view.terrain.stats.sections}`)
   $('cine-name').hidden = !view.shotName
   if (view.shotName) text('cine-name', `Cinematic · ${view.shotName}`)
-  placeLabels()
 }
 
 // a view of the live bot, or an empty one for a replay
@@ -191,17 +192,62 @@ $('replay-speed').addEventListener('click', () => {
   text('replay-speed', `${replay.speed}x`)
 })
 
-// ---- furnaces: a window floating over each one, and the same card in the sidebar ----
-const labels = new Map()
-const point = new THREE.Vector3()
+// ---- furnaces: one panel with a line for each, over the view (in the sidebar on a narrow screen) ----
+const SMELT_SECONDS = 10
 
-function createCard (className) {
-  const slot = () => el('div', { className: 'slot' })
-  const parts = { input: slot(), fuel: slot(), output: slot(), title: el('small'), note: el('p'), progress: el('i'), burn: el('i') }
-  parts.node = el('div', { className }, parts.title,
-    el('div', { className: 'row' }, parts.input, el('div', { className: 'bar' }, parts.progress), parts.output),
-    el('div', { className: 'row fuel' }, parts.fuel, el('div', { className: 'bar burn' }, parts.burn)),
-    parts.note)
+function createFurnaces (className) {
+  const rows = new Map()
+  const parts = { count: el('b', { className: 'num' }), what: el('p'), list: el('div'), total: el('i') }
+  parts.node = el('div', { className, hidden: true },
+    el('div', { className: 'head' }, el('small', { textContent: 'Furnaces' }), parts.count),
+    parts.what,
+    el('div', { className: 'bar' }, parts.total),
+    parts.list)
+
+  const createRow = () => {
+    const slot = () => el('div', { className: 'slot' })
+    const row = { input: slot(), output: slot(), progress: el('i'), burn: el('i'), time: el('small', { className: 'num' }) }
+    row.node = el('div', { className: 'furnace-row' }, row.input,
+      el('div', { className: 'bars' }, el('div', { className: 'bar' }, row.progress), el('div', { className: 'flame' }, row.burn)),
+      row.output, row.time)
+    return row
+  }
+  // a bar that starts over jumps back instead of running backwards
+  const width = (bar, value) => {
+    bar.style.transition = value < bar.value ? 'none' : ''
+    bar.value = value
+    bar.style.width = `${value * 100}%`
+  }
+
+  parts.show = (list) => {
+    parts.node.hidden = !list.length
+    for (const [id, row] of rows) {
+      if (list.some((c) => c.id === id)) continue
+      row.node.remove()
+      rows.delete(id)
+    }
+    for (const c of list) {
+      let row = rows.get(c.id)
+      if (!row) {
+        rows.set(c.id, row = createRow())
+        parts.list.append(row.node)
+      }
+      const left = c.input?.count ?? 0
+      showSlot(row.input, c.input)
+      showSlot(row.output, c.output, c.product)
+      width(row.progress, c.progress)
+      width(row.burn, c.burn)
+      const seconds = Math.max(0, Math.ceil((left - c.progress) * SMELT_SECONDS))
+      row.time.textContent = !left ? 'done' : c.burn || c.open ? duration(seconds) : 'no fuel'
+      row.node.classList.toggle('done', !left)
+    }
+    if (!list.length) return
+    const total = Math.max(...list.map((c) => c.total ?? 0))
+    const done = Math.min(total, Math.max(...list.map((c) => c.done ?? 0)) + list.reduce((n, c) => n + c.smelted, 0))
+    parts.count.textContent = total ? `${done} / ${total}` : ''
+    parts.what.textContent = [...new Set(list.map((c) => c.product?.label))].filter(Boolean).join(', ')
+    width(parts.total, total ? done / total : 0)
+  }
   return parts
 }
 
@@ -216,62 +262,15 @@ function showSlot (node, item, ghost) {
   fill(node, shown)
 }
 
-function updateCard (card, c) {
-  card.title.textContent = c.open ? 'Furnace' : 'Furnace (last seen)'
-  showSlot(card.input, c.input)
-  showSlot(card.fuel, c.fuel, c.fuelUsed)
-  // finished items are taken out right away, so count them instead of showing the slot
-  showSlot(card.output, c.done > 0 ? { ...c.product, count: c.done } : null, c.product)
-  card.progress.style.width = `${c.progress * 100}%`
-  card.burn.style.width = `${c.burn * 100}%`
-  const what = c.input ? `${c.input.label} → ${c.product?.label}` : c.product?.label
-  card.note.textContent = [what, c.total ? `${c.done} of ${c.total} done` : null].filter(Boolean).join(' · ')
-}
+const overlay = createFurnaces('furnaces hover')
+const sidebar = createFurnaces('furnaces panel')
+$('labels').append(overlay.node)
+$('containers').append(sidebar.node)
 
 function showContainers (list) {
-  for (const [id, entry] of labels) {
-    if (list.some((c) => c.id === id)) continue
-    entry.label.node.remove()
-    entry.card.node.remove()
-    labels.delete(id)
-  }
-  for (const c of list) {
-    if (!labels.has(c.id)) {
-      const entry = { label: createCard('label hover'), card: createCard('panel furnace') }
-      $('labels').append(entry.label.node)
-      $('containers').append(entry.card.node)
-      // measured once per change, not every frame: asking for sizes forces the page to lay out
-      entry.sizes = new ResizeObserver(() => { entry.box = [entry.label.node.offsetWidth, entry.label.node.offsetHeight] })
-      entry.sizes.observe(entry.label.node)
-      labels.set(c.id, entry)
-    }
-    const entry = labels.get(c.id)
-    entry.pos = c.pos
-    updateCard(entry.label, c)
-    updateCard(entry.card, c)
-  }
+  overlay.show(list)
+  sidebar.show(list)
   $('containers-wrap').hidden = !list.length
-}
-
-// Keep every window above its block. A furnace out of view gets docked at the side instead,
-// so the progress can be followed wherever the camera looks.
-function placeLabels () {
-  let docked = 0
-  const [width, height] = size
-  for (const entry of labels.values()) {
-    const { node } = entry.label
-    const [w, h] = entry.box ?? [210, 130]
-    point.set(entry.pos.x + 0.5, entry.pos.y + 1.2, entry.pos.z + 0.5)
-    const near = point.distanceTo(view.camera.position) < 40
-    const at = near && view.project(point, width, height)
-    const visible = !!at && at.inside
-    node.classList.toggle('docked', !visible)
-    // stay inside the view even when the furnace is right in front of the camera
-    const transform = visible
-      ? `translate(${Math.round(Math.max(100, Math.min(width - 100, at.x)))}px, ${Math.round(Math.max(h + 60, Math.min(height - 110, at.y)))}px) translate(-50%, -100%)`
-      : `translate(${width - w - 14}px, ${70 + docked++ * (h + 8)}px)`
-    if (node.style.transform !== transform) node.style.transform = transform
-  }
 }
 
 // ---- dashboard ----
@@ -332,7 +331,8 @@ function showState (s) {
   runs.state(s)
   insights.stages(s.goals?.length)
   showContainers(s.containers ?? [])
-  botWindow.show(s.online ? s.window : null)
+  // furnaces have their own panel
+  botWindow.show(s.online && !/furnace|smoker/.test(s.window?.type) ? s.window : null)
   // during a replay the hearts and the hotbar are those of the recording
   if (!replay) showHud(s)
   if (!s.online) {
@@ -349,12 +349,14 @@ function showState (s) {
 
 function showHud (s) {
   $('hud').hidden = !s.online
+  bossBars($('boss'), s.online ? s.bosses : [])
   if (!s.online) return
   meter('hearts', s.health)
   meter('food', s.food)
+  bubbles($('air'), s.air)
+  $('armor-hud').hidden = !s.armorPoints
+  meter('armor-hud', s.armorPoints ?? 0)
   text('status-line', [
-    s.armorPoints ? `Armour ${s.armorPoints}` : '',
-    s.air != null && s.air < 20 ? `Air ${Math.max(0, s.air)}/20` : '',
     ...(s.effects ?? []).map((e) => `${e.name} ${e.level}`)
   ].filter(Boolean).join(' · '))
   $('xp').firstElementChild.style.width = `${(s.xpProgress ?? 0) * 100}%`

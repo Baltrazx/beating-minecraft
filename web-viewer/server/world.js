@@ -3,6 +3,12 @@
 const zlib = require('zlib')
 
 const CHUNK_MESSAGE = 1
+const blockClasses = new Map()
+const blockClass = (version) => {
+  if (!blockClasses.has(version)) blockClasses.set(version, require('prismarine-block')(version))
+  return blockClasses.get(version)
+}
+const SIGNS = /(sign|banner)$/
 const chunkClasses = new Map()
 const chunkClass = (version) => {
   if (!chunkClasses.has(version)) chunkClasses.set(version, require('prismarine-chunk')(version))
@@ -107,8 +113,10 @@ class World {
       const column = new Chunk({ minY: this.minY, worldHeight: this.height })
       column.load(data)
       forget(entry)
+      // one that had signs says so again, also when they are gone by now
+      const signs = entry?.signs && new Map()
       const none = () => Array(column.sections.length + 2).fill(null)
-      entry = { x: meta.x, z: meta.z, column, sky: none(), block: none(), packed: null, revision: (entry?.revision ?? 0) + 1, changed: 0 }
+      entry = { x: meta.x, z: meta.z, column, sky: none(), block: none(), packed: null, revision: (entry?.revision ?? 0) + 1, changed: 0, signs }
       this.columns.set(key, entry)
     } else {
       if (!entry?.column) return
@@ -121,6 +129,30 @@ class World {
     readLight(entry.block, blockMask, emptyBlock, light.slice(meta.sky))
   }
 
+  // signs and banners of a column: all of them, or with `one` a single one that changed
+  setSigns (x, z, list, one) {
+    const entry = this.columns.get(`${x},${z}`)
+    if (!entry?.column) return
+    const signs = one && entry.signs || new Map()
+    for (const [sx, y, sz, sign] of list) signs.set(`${sx},${y},${sz}`, sign)
+    entry.signs = signs
+    entry.revision++
+  }
+
+  // what a browser needs to draw them, with the block they are on; null for a column that never had any
+  signs (entry) {
+    if (!entry.signs) return null
+    const list = []
+    for (const [key, sign] of entry.signs) {
+      const p = key.split(',').map(Number)
+      const state = entry.column ? this.stateAt(...p) : entry.blocks?.get(key)
+      if (state === undefined) continue
+      const block = blockClass(this.version).fromStateId(state, 0)
+      if (SIGNS.test(block.name)) list.push({ p, name: block.name, props: block.getProperties(), ...sign })
+    }
+    return { t: 'signs', x: entry.x, z: entry.z, list }
+  }
+
   // the bot no longer has this column: keep what it looked like
   unload (x, z) {
     const entry = this.columns.get(`${x},${z}`)
@@ -131,6 +163,7 @@ class World {
       entry.revision++
     }
     this.pack(entry)
+    if (entry.signs) entry.blocks = new Map([...entry.signs.keys()].map((key) => [key, this.stateAt(...key.split(',').map(Number))]))
     entry.column = entry.sky = entry.block = null
     remembered.set(entry, this)
     rememberedBytes += entry.packed.length
@@ -155,6 +188,11 @@ class World {
       const entry = this.columns.get(`${x >> 4},${z >> 4}`)
       if (!entry?.column || y < this.minY || y >= this.minY + this.height) continue
       entry.column.setBlockStateId({ x: x & 15, y, z: z & 15 }, state)
+      // a sign that is gone takes its writing with it
+      if (entry.signs?.has(`${x},${y},${z}`) && !SIGNS.test(blockClass(this.version).fromStateId(state, 0).name)) {
+        entry.signs.delete(`${x},${y},${z}`)
+        entry.revision++
+      }
       this.lids.delete(`${x},${y},${z}`)
       entry.packed = null
     }

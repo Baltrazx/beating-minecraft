@@ -4,10 +4,13 @@ const { Grid } = require('./grid')
 const { table } = require('./blocks')
 const { revive } = require('./goals')
 const { search } = require('./search')
+const { warmup } = require('./warmup')
 
 const grid = new Grid()
 const current = new Int32Array(workerData.current) // id of the request still wanted
 const blocks = table(workerData.version)
+
+warmup(blocks, () => Atomics.load(current, 0) !== 0)
 
 parentPort.on('message', (message) => {
   switch (message.type) {
@@ -31,7 +34,8 @@ parentPort.on('message', (message) => {
       let result
       try {
         const goal = revive(message.goal, null)
-        result = search(grid, blocks, { start: message.start, goal, rules: message.rules }, () => Atomics.load(current, 0) !== id)
+        result = search(grid, blocks, { start: message.start, goal, rules: message.rules }, () => Atomics.load(current, 0) !== id,
+          message.early ? (first) => parentPort.postMessage({ id, result: first }) : null)
       } catch (err) {
         result = { status: 'error', steps: [], reason: err.stack }
       }

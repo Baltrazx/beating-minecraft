@@ -22,8 +22,9 @@ const NEXT = {
   blaze: 'collect blaze rods',
   pearls: 'hunt for ender pearls',
   eyes: 'craft eyes of ender',
+  archery: 'trade with a village fletcher for a bow and arrows',
+  provisions: 'pack food for the journey',
   stronghold: 'search for the stronghold',
-  archery: 'get a bow and arrows',
   dragon: 'fight the Ender Dragon'
 }
 
@@ -48,10 +49,10 @@ const NEEDS = {
   },
   stone (ctx) {
     const { STONE_COBBLE } = overworld()
-    const tools = [['stone_pickaxe', 'a pickaxe'], ['stone_sword', 'a sword'], ['stone_axe', 'an axe'], ['furnace', 'a furnace']]
+    const tools = [['stone_pickaxe', 'a pickaxe'], ['stone_sword', 'a sword'], ['stone_axe', 'an axe'], ['stone_shovel', 'a shovel'], ['furnace', 'a furnace']]
       .filter(([name]) => !ctx.has(name)).map(([, label]) => label)
     // nothing left to build means nothing left to gather
-    const missing = tools.length === 4 ? Math.max(0, STONE_COBBLE - ctx.count(['cobblestone', 'cobbled_deepslate'])) : 0
+    const missing = tools.length === 5 ? Math.max(0, STONE_COBBLE - ctx.count(['cobblestone', 'cobbled_deepslate'])) : 0
     return { missing, need: `${missing} more cobblestone for ${list(tools)}`, ready: `I have the stone, now I can craft ${list(tools) || 'the rest'}` }
   },
   food (ctx) {
@@ -106,9 +107,14 @@ const NEEDS = {
   archery (ctx) {
     const arrows = Math.max(0, goalList().ARROWS - ctx.count('arrow'))
     const wanted = []
-    if (!ctx.has('bow')) wanted.push('a bow')
+    const bow = require('../skills/inventory').goodBow(ctx)
+    if (!bow) wanted.push('a bow')
     if (arrows) wanted.push(`${arrows} more ${plural(arrows, 'arrow')}`)
-    return { missing: arrows + (ctx.has('bow') ? 0 : 1), need: list(wanted), ready: 'My bow and arrows are ready' }
+    return { missing: arrows + (bow ? 0 : 1), need: `${list(wanted)} from a village fletcher`, ready: 'My bow and arrows are ready' }
+  },
+  provisions (ctx) {
+    const missing = Math.max(0, goalList().PROVISIONS - overworld().foodCount(ctx))
+    return { missing, need: `${missing} more cooked food for the way to the stronghold`, ready: 'I have packed enough food' }
   },
   dragon: () => ({ missing: 0, ready: 'There is only the dragon left' })
 }
@@ -126,7 +132,7 @@ const COUNTS = {
   },
   stone (ctx) {
     const { STONE_COBBLE } = overworld()
-    const tools = [['stone_pickaxe', 'Stone pickaxe'], ['stone_sword', 'Stone sword'], ['stone_axe', 'Stone axe'], ['furnace', 'Furnace']]
+    const tools = [['stone_pickaxe', 'Stone pickaxe'], ['stone_sword', 'Stone sword'], ['stone_axe', 'Stone axe'], ['stone_shovel', 'Stone shovel'], ['furnace', 'Furnace']]
     const first = tools.every(([name]) => !ctx.has(name))
     return [...(first ? [have('Cobblestone', ctx.count(['cobblestone', 'cobbled_deepslate']), STONE_COBBLE)] : []), ...tools.map(([name, label]) => tool(ctx, name, label))]
   },
@@ -159,7 +165,12 @@ const COUNTS = {
   pearls: (ctx) => [have('Ender pearls', ctx.count(['ender_pearl', 'ender_eye']), goalList().EYE_PARTS)],
   eyes: (ctx) => [have('Eyes of ender', ctx.count('ender_eye'), goalList().EYE_PARTS)],
   stronghold: () => [],
-  archery: (ctx) => [tool(ctx, 'bow', 'Bow'), have('Arrows', ctx.count('arrow'), goalList().ARROWS)],
+  archery: (ctx) => [have('Bow', require('../skills/inventory').goodBow(ctx) ? 1 : 0, 1), have('Arrows', ctx.count('arrow'), goalList().ARROWS),
+    ...(ctx.count('emerald') ? [have('Emeralds', ctx.count('emerald'), Math.ceil(Math.max(0, goalList().ARROWS - ctx.count('arrow')) / 16) + (require('../skills/inventory').goodBow(ctx) ? 0 : 2))] : [])],
+  provisions (ctx) {
+    const { PREY, foodCount } = overworld()
+    return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), goalList().PROVISIONS)]
+  },
   dragon: () => []
 }
 
@@ -178,6 +189,7 @@ const PURPOSE = {
   eyes: 'Eyes of ender lead to the stronghold and open its portal.',
   stronghold: 'The portal to the End is there.',
   archery: 'The crystals that heal the dragon are out of reach of a sword.',
+  provisions: 'Down in the stronghold there is nothing to eat.',
   dragon: 'This is what the run is for.'
 }
 

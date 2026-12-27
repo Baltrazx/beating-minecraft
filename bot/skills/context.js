@@ -58,7 +58,7 @@ function createContext (bot) {
   const movements = ours ? new ownPath.Movements(bot) : new Movements(bot)
   movements.allow1by1towers = true
   movements.allowSprinting = true
-  movements.scafoldingBlocks = ['dirt', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'end_stone']
+  movements.scafoldingBlocks = ['dirt', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'blackstone', 'basalt', 'soul_soil', 'end_stone']
     .map((n) => mcData.itemsByName[n].id)
   movements.liquidCost = 3
   if (ours) {

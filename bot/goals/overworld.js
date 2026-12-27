@@ -19,15 +19,28 @@ const PREY = { cow: 'beef', pig: 'porkchop', sheep: 'mutton', chicken: 'chicken'
 const FOOD_TARGET = 16
 const FOOD_REFILL = 10
 const FOOD_MIN = 6
+const FOOD_LOW = 3
 // iron for a new pickaxe, should the one in use break while looking for diamonds
 const SPARE_IRON = 3
 // planks for the first tools, cobblestone for the stone set
 const WOOD_PLANKS = 11
-const STONE_COBBLE = 20
+const STONE_COBBLE = 21
 
-// a hunt that found too little is not repeated right away
-const stocked = (ctx) => foodCount(ctx) >= FOOD_REFILL ||
-  (foodCount(ctx) >= FOOD_MIN && Date.now() - (ctx.memory.get('hunted') || 0) < 10 * 60000)
+// Filled up once, the larder has to run low before a trip is worth it: going back up from the
+// diamonds for the one piece just eaten would be silly. A hunt that found too little is not
+// repeated right away either.
+function stocked (ctx) {
+  const food = foodCount(ctx)
+  if (food >= FOOD_REFILL) {
+    if (!ctx.memory.get('larder')) ctx.memory.set?.('larder', true)
+    return true
+  }
+  if (food < FOOD_LOW) {
+    if (ctx.memory.get('larder')) ctx.memory.set?.('larder', false)
+    return false
+  }
+  return !!ctx.memory.get('larder') || (food >= FOOD_MIN && Date.now() - (ctx.memory.get('hunted') || 0) < 10 * 60000)
+}
 
 const cobble = (ctx, n) => ctx.count(STONE[1]) >= n ? null : collect(ctx, ...STONE, n, { depth: 50 })
 const foodCount = (ctx) => ctx.count(FOODS.filter((f) => !['beef', 'porkchop', 'mutton'].includes(f)))
@@ -49,28 +62,32 @@ async function wood (ctx) {
 
 async function stone (ctx) {
   // the weapon first: the rest of the stone takes a while
-  await cobble(ctx, 5)
+  await cobble(ctx, 6)
   if (!ctx.has('stone_pickaxe')) await craft(ctx, 'stone_pickaxe')
+  // gravel, sand and dirt go several times faster with it; before the sword, which marks the stage as done
+  if (!ctx.has(['stone_shovel', 'iron_shovel'])) await craft(ctx, 'stone_shovel')
   if (!ctx.has('stone_sword')) await craft(ctx, 'stone_sword')
   await cobble(ctx, STONE_COBBLE)
-  for (const name of ['stone_pickaxe', 'stone_sword', 'stone_axe', 'furnace']) {
+  for (const name of ['stone_pickaxe', 'stone_shovel', 'stone_sword', 'stone_axe', 'furnace']) {
     if (!ctx.has(name)) await craft(ctx, name)
   }
   await packUpTable(ctx)
 }
 
-async function food (ctx) {
+// target: what to come home with; only the everyday larder settles for less
+async function food (ctx, target = FOOD_TARGET) {
   const { bot } = ctx
   const raw = () => ctx.count(Object.values(PREY))
   let walks = 0
-  for (let tries = 0; tries < 40 && raw() + foodCount(ctx) < FOOD_TARGET; tries++) {
+  const larder = target === FOOD_TARGET
+  for (let tries = 0; tries < target * 3 && raw() + foodCount(ctx) < target; tries++) {
     // enough to get by: better than walking hundreds of blocks for a full larder
-    if (walks >= 3 && raw() + foodCount(ctx) >= FOOD_REFILL) break
-    if (walks >= 5 && raw() + foodCount(ctx) >= FOOD_MIN) break
+    if (larder && walks >= 3 && raw() + foodCount(ctx) >= FOOD_REFILL) break
+    if (larder && walks >= 5 && raw() + foodCount(ctx) >= FOOD_MIN) break
     await ctx.checkpoint()
     const prey = bot.nearestEntity((e) => PREY[e.name] && !ctx.blacklist.has(e.id) && e.position.distanceTo(bot.entity.position) < 48)
     if (!prey) {
-      await roam(ctx, 64 + 16 * walks++)
+      await roam(ctx, Math.min(64 + 16 * walks++, 192))
       continue
     }
     ctx.think(`Hunting ${prey.name}`)
@@ -216,5 +233,5 @@ async function goldBoots (ctx) {
 
 module.exports = {
   ironNeeded, PREY, FOOD_REFILL, FOOD_MIN, SPARE_IRON, WOOD_PLANKS, STONE_COBBLE,
-  keepWater, goldBoots, stocked, wood, stone, food, iron, armor, diamonds, fillWater, ingots, foodCount, hasArmor, ARMOR, cobble, rethrowAbort, isPlank
+  keepWater, goldBoots, stocked, FOOD_LOW, wood, stone, food, iron, armor, diamonds, fillWater, ingots, foodCount, hasArmor, ARMOR, cobble, rethrowAbort, isPlank
 }

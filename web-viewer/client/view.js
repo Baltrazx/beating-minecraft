@@ -14,6 +14,8 @@ const { Sky } = require('./sky')
 const { Cinematic } = require('./cinematic')
 const { skinFor } = require('./skins')
 const { seatForward } = require('./boats')
+const { Maps } = require('./maps')
+const { Signs } = require('./signs')
 
 const EYE = 1.62
 const SNEAK_EYE = 1.27
@@ -84,6 +86,8 @@ class View {
     this.cinematic = new Cinematic()
     this.shotName = null // of the cinematic camera
 
+    this.maps = new Maps()
+    this.signs = new Signs(this.scene)
     this.self = new Actor(assets, { id: -1, name: 'player' })
     this.sky = new Sky(this.scene)
     this.away = null // chunk the server sends columns around instead of the bot's
@@ -185,6 +189,7 @@ class View {
   reset () {
     this.incoming.clear()
     this.terrain.clear()
+    this.signs.clear()
     this.forget()
     this.known = false
     this.chunk = null
@@ -197,13 +202,16 @@ class View {
       if (m.generation !== this.generation) {
         this.forget()
         this.known = false
+        this.self.revive()
       }
       this.generation = m.generation
       // a free camera keeps its place unless the world or dimension is another one
       if (m.world) this.free.enter(m.world)
-    } else if (m.t === 'swing') this.actors.get(m.id)?.swing()
+    } else if (m.t === 'map') this.maps.set(m).catch((err) => console.error(err))
+    else if (m.t === 'swing') this.actors.get(m.id)?.swing()
     else if (m.t === 'hurt') (m.id === -1 ? this.self : this.actors.get(m.id))?.hurt()
     else if (m.t === 'dead') (m.id === -1 ? this.self : this.actors.get(m.id))?.die()
+    else if (m.t === 'alive') this.self.revive()
     else if (m.t === 'crack') this.setCrack(m.id, m.stage >= 0 ? [...m.p, (m.stage + 0.5) / 10] : null)
     else if (m.t === 'debug') this.overlays.set(m)
     else if (m.t === 'k') this.tick(m)
@@ -218,7 +226,7 @@ class View {
     // the last value: on the ground, 1 or 0
     this.self.track.push(time, [...m.p, m.y, m.y, m.x, m.f & 1])
     this.sneaking = !!(m.f & 2)
-    this.self.flags = { sneaking: this.sneaking, using: !!(m.f & 16), riding: !!m.v, sleeping: !!(m.f & 32), swimming: !!(m.f & 64) }
+    this.self.flags = { sneaking: this.sneaking, using: !!(m.f & 16), riding: !!m.v, sleeping: !!(m.f & 32), swimming: !!(m.f & 64), gliding: !!(m.f & 128) }
     if (m.s) this.self.swing()
     // while digging the arm keeps swinging
     if (m.d && performance.now() - this.self.swingAt > 300) this.self.swing()
@@ -228,7 +236,7 @@ class View {
       const actor = this.actors.get(info.id)
       if (actor) actor.describe(info)
       else {
-        const next = new Actor(this.assets, info)
+        const next = new Actor(this.assets, info, this.maps)
         this.actors.set(info.id, next)
         next.object.visible = false
         this.scene.add(next.object)
@@ -267,13 +275,16 @@ class View {
 
   // ---- geometry from the worker ----
   geometry (data) {
+    if (data.type === 'signs') return this.signs.set(data)
     if (data.type === 'clear') {
       this.incoming.clear()
+      this.signs.clear()
       return this.terrain.clear()
     }
     const key = `${data.x},${data.z}`
     if (data.type === 'remove') {
       this.incoming.delete(key)
+      this.signs.remove(key)
       return this.terrain.remove(key)
     }
     this.incoming.set(key, data) // only the latest version of a column is worth uploading
@@ -404,6 +415,8 @@ class View {
     const shown = []
     for (const [id, actor] of this.actors) {
       actor.ridden = ridden.has(id)
+      // the dead are taken away after a second: one that stays is a new life under the old number
+      if (actor.diedAt && now - actor.diedAt > 3000) actor.revive()
       actor.update(time, dt)
       // only where the ground is drawn, so they go with the columns they stand on
       const at = actor.object.position
@@ -445,7 +458,7 @@ class View {
     this.ground = { y, on: grounded }
     this.step *= Math.exp(-dt * 14)
     this.eyeY = y + this.step
-    const height = self.flags?.sleeping ? 0.3 : self.flags?.swimming ? 0.4 : this.sneaking ? SNEAK_EYE : EYE
+    const height = self.flags?.sleeping ? 0.3 : self.flags?.swimming || self.flags?.gliding ? 0.4 : this.sneaking ? SNEAK_EYE : EYE
     this.eyeHeight += (height - this.eyeHeight) * (1 - Math.exp(-dt * 18))
     const eye = eyeVector.set(x, this.eyeY + this.eyeHeight, z)
     // the free camera stays level while the bot hops, and follows once it has landed elsewhere
@@ -498,6 +511,7 @@ class View {
     this.camera.updateMatrixWorld()
     if ((this.dimension ?? state?.dimension) === 'overworld' && !buried) this.sky.update(dt, this.camera, this.terrain, state, light.daylight)
     else this.sky.hide()
+    this.signs.update(this.terrain, (position) => this.brightness(position, light))
     this.follow(now, eye)
     const origin = (this.mode === 'cine' && self.object.visible) || (free && !this.terrain.solidAt(Math.floor(this.camera.position.x), Math.floor(this.camera.position.y), Math.floor(this.camera.position.z))) ? this.camera.position : eye
     // from high above, or through a cut wall, sections are visible that the flood would not reach
@@ -582,6 +596,8 @@ class View {
     this.element.removeEventListener('wheel', this.wheel)
     this.overlays.dispose()
     this.self.dispose()
+    this.signs.clear()
+    this.maps.dispose()
     for (const set of Object.values(this.materials)) Object.values(set).forEach((material) => material.dispose())
   }
 }

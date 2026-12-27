@@ -70,7 +70,8 @@ function plugin (bot) {
   let fails = 0 // replans after getting stuck, without moving on since
   let failedAt = null
   const penalties = new Map() // "x,y,z" -> { cost, until }
-  const metrics = { plans: 0, planMs: 0, maxPlanMs: 0 }
+  // early: starts walked before the search was done; missed: the way then went elsewhere
+  const metrics = { plans: 0, planMs: 0, maxPlanMs: 0, early: 0, missed: 0 }
   let cachedRules = null
 
   const hooks = { rules: null } // set by the session: extra rules such as planned drops
@@ -221,7 +222,9 @@ function plugin (bot) {
       : kind === 'continue' ? BUDGET * 2.5 : BUDGET
     const world = new Terrain(grid, blocks())
     const H = world.surface(start.x, start.y, start.z) ?? start.y
-    post({ type: 'search', id, start: { x: start.x, y: start.y, z: start.z, H, heading: heading(from) }, goal: data, rules: { ...cachedRules.rules, budgetMs: budget } })
+    // standing still until there is an answer: the start of the way is wanted early
+    const early = kind === 'plan' && !executor.remaining && process.env.PATHFINDER_EARLY !== 'off'
+    post({ type: 'search', id, early, start: { x: start.x, y: start.y, z: start.z, H, heading: heading(from) }, goal: data, rules: { ...cachedRules.rules, budgetMs: budget } })
   }
 
   // over a gap: a new path now would steer away from the landing, and into the gap
@@ -229,8 +232,10 @@ function plugin (bot) {
 
   function received (id, result) {
     if (!pending || pending.id !== id || !goal) return
-    const { kind } = pending
+    if (result.early) return head(result)
+    const { kind, walked } = pending
     pending = null
+    if (walked && !join(kind, result)) return
     if (kind === 'plan' && leaping()) return
     metrics.plans++
     metrics.planMs += result.time ?? 0
@@ -281,6 +286,39 @@ function plugin (bot) {
     } else executor.setPath(result.steps)
     bot.emit('path_update', { status: result.status, path: executor.path, time: result.time, cost: result.cost, visitedNodes: result.expanded })
     if (!result.steps.length && result.status === 'success' && !executor.remaining) pathDone()
+  }
+
+  // the start of a way whose search is still on: walk it, unless something else is being walked
+  function head (result) {
+    if (executor.remaining || leaping()) return
+    pending.walked = true
+    metrics.early++
+    partial = true
+    executor.setPath(result.steps)
+    bot.emit('path_update', { status: 'partial', path: executor.path, time: result.time, cost: result.cost, visitedNodes: result.expanded })
+  }
+
+  // The whole answer to a search whose start is being walked already. False if it has been dealt
+  // with here: what was walked stays in hand.
+  function join (kind, result) {
+    // nothing better than what is in hand: walk that, and search on from its end
+    if (result.status !== 'success' && result.status !== 'partial') return false
+    const same = (a, b) => a && b && a.x === b.x && a.y === b.y && a.z === b.z
+    const { path, index } = executor
+    let shared = 0
+    while (shared < index && same(path[shared], result.steps[shared])) shared++
+    if (shared === index && result.steps.length >= index) {
+      for (const s of result.steps) if (s.drop) s.drop.cell = new Vec3(...s.drop.cell)
+      executor.path = result.steps
+      partial = result.status === 'partial'
+      bot.emit('path_update', { status: result.status, path: executor.path, time: result.time, cost: result.cost, visitedNodes: result.expanded })
+      return false
+    }
+    // the way goes elsewhere than what has been walked: look again from here
+    metrics.missed++
+    halt()
+    if (!landing) request('plan')
+    return false
   }
 
   // the blocks by the bot's column and the eight beside it, feet-1 to feet+3, for the log
@@ -630,7 +668,8 @@ function plugin (bot) {
     isMining: () => executor.mining,
     isBuilding: () => executor.building,
     bestHarvestTool (block) {
-      let fastest = Number.MAX_VALUE
+      // only what beats the bare hand: anything else would just wear out
+      let fastest = block.digTime(null, false, false, false, [], bot.entity.effects)
       let best = null
       for (const tool of bot.inventory.items()) {
         const time = block.digTime(tool.type, false, false, false, tool.enchants ?? [], bot.entity.effects)

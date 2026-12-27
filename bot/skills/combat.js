@@ -126,6 +126,65 @@ function canCrit (ctx) {
   return [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, z]) => [0, -1].every((y) => !/lava|fire|magma/.test(bot.blockAt(me.offset(x, y, z))?.name)))
 }
 
+// Somebody close enough to hit: no time for a meal.
+function crowded (bot) {
+  return Object.values(bot.entities).some((e) => {
+    if (e === bot.entity || !e.position || e.position.distanceTo(bot.entity.position) > 5) return false
+    // an enderman is only a matter once it is angry, a piglin leaves gold alone
+    if (e.name === 'enderman') return e.metadata?.[17] === true || e.metadata?.[18] === true
+    return HOSTILE.has(e.name) && !(e.name === 'piglin' && wearsGold({ bot }))
+  })
+}
+
+// A meal takes a second and a half, and every blow struck in between starts it over: fight first
+// and eat afterwards. Golden apples are what one eats in a fight.
+function meals (bot) {
+  const consume = bot.consume
+  bot.consume = async (...args) => {
+    if (/golden_apple/.test(bot.heldItem?.name)) return consume.apply(bot, args)
+    if (crowded(bot)) throw new Error('Not eating with an enemy at hand')
+    let watch
+    const attacked = new Promise((resolve, reject) => {
+      watch = setInterval(() => {
+        if (!crowded(bot)) return
+        bot.deactivateItem()
+        reject(new Error('Stopped eating: an enemy came close'))
+      }, 100)
+    })
+    const eating = consume.apply(bot, args)
+    eating.catch(() => {}) // left behind when the meal is broken off
+    try {
+      return await Promise.race([eating, attacked])
+    } finally {
+      clearInterval(watch)
+    }
+  }
+}
+
+// An angry enderman standing at (or in) the bot: no wall gets built between the two, and it
+// cannot be run from. Hitting it is all there is.
+const atThroat = (bot) => Object.values(bot.entities).find((e) => e.name === 'enderman' &&
+  (e.metadata?.[17] === true || e.metadata?.[18] === true) &&
+  Math.hypot(e.position.x - bot.entity.position.x, e.position.z - bot.entity.position.z) < 2.5 &&
+  Math.abs(e.position.y - bot.entity.position.y) < 2.5)
+
+// Every blow lands with the sword (or an axe), whatever was in the hand a moment ago.
+function armed (bot) {
+  meals(bot)
+  const hit = bot.attack
+  bot.attack = (target, ...rest) => {
+    // boats are broken by hand; a swap in the middle of a window would lose the window
+    const item = !/boat|raft|minecart/.test(target.name) && !bot.currentWindow && weapon({ bot })
+    if (!item || bot.heldItem?.type === item.type) return hit(target, ...rest)
+    const slot = bot.inventory.slots.indexOf(item) - 36
+    if (slot >= 0) {
+      bot.setQuickBarSlot(slot)
+      return hit(target, ...rest)
+    }
+    bot.equip(item, 'hand').then(() => hit(target, ...rest), () => hit(target, ...rest))
+  }
+}
+
 // Fight until the target is gone. Hits whatever else comes within reach, too.
 // Returns true if the target died, false on giving up (time, low health).
 async function attack (ctx, target, { timeout = 30000, retreatAt = 7 } = {}) {
@@ -151,6 +210,8 @@ async function attack (ctx, target, { timeout = 30000, retreatAt = 7 } = {}) {
       // no running off while a creeper hisses: that would turn the back to the blast
       const hissing = hasShield(ctx) && blocking(ctx)
       if (Date.now() > deadline || (bot.health < retreatAt && !hissing) || ctx.emergency) return false
+      // the chase may have dug or bridged: back to the weapon, early enough for it to recover
+      if (item && bot.heldItem?.type !== item.type && !bot.targetDigBlock && !bot.pathfinder.isBuilding()) await bot.equip(item, 'hand')
       let foe = target
       if (hostile) {
         const near = threats(ctx)
@@ -352,4 +413,4 @@ async function shoot (ctx, position, velocity = new Vec3(0, 0, 0)) {
   return true
 }
 
-module.exports = { HOSTILE, ARCHERS, attack, flee, shoot, weapon, aimAt, goto, threats, visible, fusing, hasShield, armorPieces, release, raise, blocking, wearsGold }
+module.exports = { HOSTILE, ARCHERS, attack, flee, shoot, weapon, aimAt, goto, threats, visible, fusing, hasShield, armorPieces, release, raise, blocking, wearsGold, armed, crowded, atThroat }

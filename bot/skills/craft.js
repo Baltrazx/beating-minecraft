@@ -1,6 +1,7 @@
 const { goto } = require('./move')
 const stats = require('../brain/stats')
-const { placeNearby } = require('./build')
+const { makeRoom } = require('./inventory')
+const { placeNearby, flooded, getDry } = require('./build')
 const { collect, dig, pickup } = require('./dig')
 
 const { LOGS } = require('./logs')
@@ -49,20 +50,60 @@ function mixedPlanks (ctx, id, table) {
   return null
 }
 
+// What a broken-off craft left in the 2x2 grid or on the cursor, or a window left open, makes
+// every craft after it give nothing. Closing the own inventory makes the server put grid and
+// cursor back into the bag, and the sync tells what is really there.
+async function tidy (ctx) {
+  const { bot } = ctx
+  if (bot.currentWindow) bot.closeWindow(bot.currentWindow)
+  bot._client.write('close_window', { windowId: 0 })
+  try {
+    await bot._syncWindow(bot.inventory)
+  } catch (err) {
+    ctx.log.warn(`Looking into the bag: ${err.message}`)
+  }
+}
+
 async function craftRaw (ctx, name, table) {
   const { bot, mcData } = ctx
   const id = mcData.itemsByName[name].id
+  await tidy(ctx)
   const recipe = bot.recipesFor(id, null, 1, table)[0] || mixedPlanks(ctx, id, table)
   if (!recipe) throw new Error(`Missing ingredients for ${name}`)
-  await bot.craft(recipe, 1, table)
-  stats.add('crafted', name, recipe.result.count)
+  // a result with nowhere to go is lost, ingredients and all
+  if (!await makeRoom(ctx, 1) && !bot.inventory.items().some((i) => i.type === id && i.count + recipe.result.count <= i.stackSize)) {
+    throw new Error(`No free slot for ${name}`)
+  }
+  // every slot, so that armour put on straight away still counts
+  const owned = () => bot.inventory.slots.reduce((sum, i) => sum + (i?.type === id ? i.count : 0), 0)
+  const before = owned()
+  try {
+    await bot.craft(recipe, 1, table)
+  } catch (err) {
+    await tidy(ctx)
+    throw err
+  }
   await ctx.sleep(250)
+  // in the own 2x2 grid mineflayer only assumes the result: ask the server
+  if (!table) await tidy(ctx)
+  for (let wait = 0; wait < 8 && owned() <= before; wait++) await ctx.sleep(250)
+  if (owned() <= before) {
+    // the server did not take it: an error, or the loops around this would craft for ever
+    if (bot.currentWindow) bot.closeWindow(bot.currentWindow)
+    throw new Error(`Crafting ${name} gave nothing`)
+  }
+  stats.add('crafted', name, recipe.result.count)
 }
 
 // Use a crafting table nearby, or bring our own.
 async function table (ctx) {
   const { bot, mcData } = ctx
-  const find = () => bot.findBlock({ matching: mcData.blocksByName.crafting_table.id, maxDistance: 24 })
+  // one under water is no good: working at it, the air runs out
+  const find = () => bot.findBlocks({ matching: mcData.blocksByName.crafting_table.id, maxDistance: 24, count: 8 })
+    .filter((p) => !flooded(bot, p))
+    .sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))
+    .map((p) => bot.blockAt(p))[0] ?? null
+  await getDry(ctx)
   let block = find()
   // Walking to a table further off can use up the very cobblestone or planks meant for the
   // recipe as scaffolding: with material at hand, one right here is better.

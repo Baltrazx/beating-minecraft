@@ -36,6 +36,12 @@
     .hp { color: #ff8080; font-weight: 600; }
     .food { color: #d9a066; font-weight: 600; }
     .more, .effects { font-size: 11px; color: #b9c0cc; }
+    .air { display: flex; flex-direction: row-reverse; justify-content: flex-end; }
+    .air[hidden] { display: none; }
+    .air span { width: 11px; height: 11px; background-size: 100% 100%; image-rendering: pixelated; }
+    .air .full { background-image: url(assets/hud/air.png); }
+    .air .burst { background-image: url(assets/hud/air_bursting.png); }
+    .air .empty { background-image: url(assets/hud/air_empty.png); }
     .more { white-space: nowrap; }
     .goal { color: #ffd966; font-weight: 600; }
     .thought { margin-bottom: 4px; }
@@ -61,6 +67,7 @@
     @container (max-width: 560px) {
       .hud { transform: scale(.75); transform-origin: top left; }
       .modes { top: auto; bottom: 20px; }
+      .pad { bottom: 50px; }
       .events { display: none !important; }
     }
     @media (max-width: 700px) {
@@ -76,6 +83,10 @@
     .window .line.off { opacity: .45; }
     @container (max-width: 560px) { .window { --slot: 18px; top: 6px; } }
     .perf { position: fixed; right: 6px; bottom: 6px; z-index: 20; margin: 0; padding: 6px 8px; font: 11px/1.45 monospace; color: #dfe7ef; background: rgba(0, 0, 0, 0.75); pointer-events: none; white-space: pre-wrap; max-width: calc(100vw - 28px); }
+    .boss { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: min(360px, 55%); z-index: 3; pointer-events: none; text-align: center; font: 600 12px system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+    .boss[hidden] { display: none; }
+    .boss .bar { height: 7px; margin: 3px 0 4px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(0, 0, 0, .8); }
+    .boss .bar i { display: block; height: 100%; transition: width .3s; }
   </style>
   <link rel="icon" href="data:,">
 </head>

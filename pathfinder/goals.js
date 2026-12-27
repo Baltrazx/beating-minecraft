@@ -12,10 +12,18 @@ const octile = (dx, dz) => {
 const FLAT = 3.6
 const UP = 3
 const DOWN = 1.2
-const estimate = (dx, dy, dz) => octile(dx, dz) * FLAT + (dy > 0 ? dy * UP : -dy * DOWN)
+// Up further than across takes more than the steps: a staircase that winds, a ladder, a pillar.
+const STEEP = 2.5
+function estimate (dx, dy, dz) {
+  const flat = octile(dx, dz)
+  if (dy <= 0) return flat * FLAT - dy * DOWN
+  return flat * FLAT + dy * UP + Math.max(0, dy - flat) * STEEP
+}
 
 class Goal {
   heuristic () { return 0 }
+  // blocks of height still to go, which a search that takes long goes for more bluntly
+  vertical () { return 0 }
   isEnd () { return true }
   hasChanged () { return false }
   isValid () { return true }
@@ -30,6 +38,7 @@ class GoalBlock extends Goal {
   }
 
   heuristic (n) { return estimate(this.x - n.x, this.y - n.y, this.z - n.z) }
+  vertical (n) { return Math.abs(this.y - n.y) }
   isEnd (n) { return n.x === this.x && n.y === this.y && n.z === this.z }
   data () { return { type: 'GoalBlock', args: [this.x, this.y, this.z] } }
 }
@@ -45,6 +54,7 @@ class GoalNear extends Goal {
   }
 
   heuristic (n) { return Math.max(0, estimate(this.x - n.x, this.y - n.y, this.z - n.z) - this.range * FLAT) }
+  vertical (n) { return Math.max(0, Math.abs(this.y - n.y) - this.range) }
   isEnd (n) {
     const dx = this.x - n.x
     const dy = this.y - n.y
@@ -93,6 +103,7 @@ class GoalY extends Goal {
   }
 
   heuristic (n) { return Math.abs(this.y - n.y) * 8 }
+  vertical (n) { return Math.abs(this.y - n.y) }
   isEnd (n) { return n.y === this.y }
   data () { return { type: 'GoalY', args: [this.y] } }
 }
@@ -141,8 +152,12 @@ class GoalLookAtBlock extends Goal {
   }
 
   isEnd (n) {
-    const eye = new Vec3(n.x + 0.5, n.y + this.entityHeight, n.z + 0.5)
     const { x, y, z } = this.pos
+    // asked of every place searched: most are too far off for any face, which lies half a block
+    // from the middle of the block
+    const far = this.reach + 0.5
+    if ((x - n.x) ** 2 + (y + 0.5 - n.y - this.entityHeight) ** 2 + (z - n.z) ** 2 > far * far) return false
+    const eye = new Vec3(n.x + 0.5, n.y + this.entityHeight, n.z + 0.5)
     // standing in the block itself, or on it and digging the floor away
     if (n.x === x && n.z === z && (n.y === y || n.y + 1 === y || n.y - 1 === y)) return false
     for (const [fx, fy, fz] of FACES) {
@@ -191,6 +206,7 @@ class GoalPlaceBlock extends GoalLookAtBlock {
   isEnd (n) {
     const { x, y, z } = this.pos
     if (n.x === x && n.z === z && (n.y === y || n.y + 1 === y)) return false
+    if ((x - n.x) ** 2 + (y + 0.5 - n.y - this.entityHeight) ** 2 + (z - n.z) ** 2 > this.reach * this.reach) return false
     const eye = new Vec3(n.x + 0.5, n.y + this.entityHeight, n.z + 0.5)
     const delta = new Vec3(x + 0.5, y + 0.5, z + 0.5).minus(eye)
     const distance = delta.norm()

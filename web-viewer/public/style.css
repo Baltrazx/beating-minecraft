@@ -96,19 +96,25 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
 
 #help { position: absolute; left: 12px; bottom: 10px; max-width: 230px; font-size: 11px; text-shadow: 1px 1px 0 var(--ink); pointer-events: none; z-index: 1; }
 
-/* ---- floating windows over furnaces ---- */
-#labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.label { position: absolute; left: 0; top: 0; width: 210px; padding: 8px 10px; }
-.label .row, .furnace .row { justify-content: flex-start; gap: 8px; }
-.label small, .furnace small { margin-bottom: 5px; }
-.label .slot { width: 36px; flex: none; }
-.furnace .slot { width: 42px; flex: none; }
-.label .bar, .furnace .bar { flex: 1; }
-.row.fuel { margin-top: 6px; }
+/* ---- furnaces ---- */
+#labels { position: absolute; inset: 0; pointer-events: none; }
+.furnaces { padding: 9px 11px; }
+#labels .furnaces { position: absolute; top: 66px; right: 12px; width: 250px; max-height: calc(100% - 190px); overflow: hidden; }
+.furnaces .head { display: flex; justify-content: space-between; align-items: baseline; }
+.furnaces .head b { font-size: 17px; font-weight: 400; color: var(--gold); }
+.furnaces p { margin: 1px 0 6px; font-size: 13px; }
+.furnaces > .bar { height: 6px; }
+.furnace-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.furnace-row .slot { width: 32px; flex: none; }
+.furnace-row .bars { flex: 1; min-width: 0; }
+.furnace-row .flame { height: 3px; margin-top: 3px; background: var(--ink); }
+.furnace-row .flame i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .5s; }
+.furnace-row > small { width: 50px; flex: none; margin: 0; text-align: right; font-size: 11.5px; color: var(--muted); }
+.furnace-row.done > small { color: var(--green); }
 .slot.ghost { opacity: .4; }
 .slot.ghost b { display: none; }
-.label p, .furnace p { margin-top: 5px; font-size: 11.5px; color: var(--muted); }
-#containers .furnace { margin-bottom: 8px; }
+@media (min-width: 821px) { #containers-wrap { display: none; } }
+@media (max-width: 820px) { #labels { display: none; } }
 
 /* ---- in-game HUD ---- */
 #hud { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(468px, calc(100% - 20px)); pointer-events: none; }
@@ -123,6 +129,14 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
 #food span { background-image: url(assets/hud/food_empty.png); }
 #food .full i { background-image: url(assets/hud/food_full.png); }
 #food .half i { background-image: url(assets/hud/food_half.png); }
+#extras { display: flex; justify-content: space-between; margin-bottom: 2px; }
+#armor-hud span { background-image: url(assets/hud/armor_empty.png); }
+#armor-hud .full i { background-image: url(assets/hud/armor_full.png); }
+#armor-hud .half i { background-image: url(assets/hud/armor_half.png); }
+#air { margin-left: auto; }
+#air .full { background-image: url(assets/hud/air.png); }
+#air .burst { background-image: url(assets/hud/air_bursting.png); }
+#air .empty { background-image: url(assets/hud/air_empty.png); }
 #xp { position: relative; height: 8px; margin-bottom: 5px; background: #000b; border: 1px solid #000; }
 #xp i { display: block; height: 100%; width: 0; background: #8ee53f; }
 #xp b { position: absolute; left: 0; right: 0; top: -15px; text-align: center; color: #8ee53f; font-size: 14px; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
@@ -260,7 +274,6 @@ p.empty.panel { background: var(--deep); }
   #modes { top: auto; right: 6px; bottom: 104px; flex-direction: column; padding: 4px; }
   #modes .btn { padding: 4px 8px; font-size: 12px; }
   #hud { bottom: 8px; }
-  .label.docked { display: none; }
   aside { border-left: 0; border-top: 3px solid var(--ink); min-height: 75dvh; }
   #tabs { position: sticky; top: 52px; z-index: 2; }
   .tab { overflow: visible; padding: 12px; }
@@ -274,6 +287,12 @@ p.empty.panel { background: var(--deep); }
 /* the 3D picture lies under the overlays; the mouse works on this layer */
 #scene { position: absolute; inset: 0; }
 @media (max-width: 820px) { #scene { touch-action: pan-y; } }
+
+/* flying the free camera where there is no keyboard */
+.pad { display: none; position: absolute; left: 8px; bottom: 128px; z-index: 5; grid-template-columns: repeat(3, 44px); gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pad button { height: 40px; padding: 0; background: #171a1fcc; border: 2px solid var(--ink); }
+.pad button:active { background: var(--stone); }
+@media (hover: none) { #view[data-mode=free] .pad { display: grid; } }
 
 #status-line { margin: 0 0 4px; text-align: center; font-size: 13px; text-shadow: 1px 1px 0 #000; color: #fff; }
 .slot .wear { position: absolute; left: 10%; right: 10%; bottom: 7%; height: 3px; background: #000; }
@@ -348,7 +367,14 @@ kbd { font-family: Pixel; justify-self: start; min-width: 28px; padding: 1px 7px
 /* ---- nothing but the game (key H); a pinned goal box stays ---- */
 #show-ui { position: fixed; right: 12px; top: 12px; z-index: 30; display: none; opacity: .55; }
 body.clean #show-ui { display: block; }
-body.clean :is(header, aside, #clock, #modes, #hud, #help, #labels, #replay, #cine-name, .window), body.clean:not(.pinned) #activity { display: none !important; }
+body.clean :is(header, aside, #clock, #modes, .pad, #help, #labels, #replay, #cine-name, .window), body.clean:not(.pinned) #activity { display: none !important; }
 body.clean main { position: fixed; inset: 0; z-index: 20; height: 100vh; height: 100dvh; width: 100vw; }
 /* the goal box tells what the bot does now, so it has no place over a recording */
 #view.replaying :is(#labels, .window, #offline, #activity) { display: none !important; }
+
+/* boss bars over the picture, as in the game */
+.boss { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(420px, 70%); z-index: 4; pointer-events: none; text-align: center; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.boss[hidden] { display: none; }
+.boss .bar { height: 8px; margin: 3px 0 6px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(0, 0, 0, 0.8); }
+.boss .bar i { display: block; height: 100%; transition: width 0.3s; }
+#view > .boss { top: auto; bottom: 138px; }

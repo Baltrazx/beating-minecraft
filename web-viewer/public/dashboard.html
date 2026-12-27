@@ -21,6 +21,7 @@
 
   <main id="view">
     <div id="scene"></div>
+    <div id="boss" class="boss" hidden></div>
     <div id="activity" class="hover">
       <div class="row">
         <small>Current goal <span id="goal-time"></span></small>
@@ -44,6 +45,10 @@
     <p id="help" hidden></p>
     <div id="hud" hidden>
       <p id="status-line"></p>
+      <div id="extras">
+        <div id="armor-hud" class="icons" title="Armor" hidden></div>
+        <div id="air" class="icons right" title="Air" hidden></div>
+      </div>
       <div id="vitals">
         <div id="hearts" class="icons" title="Health"></div>
         <div id="food" class="icons right" title="Hunger"></div>

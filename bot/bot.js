@@ -68,7 +68,13 @@ function start () {
     version: config.version,
     auth: config.auth
   })
+  // library, pathfinder, viewer and skills listen to the same few events: more than Node's ten,
+  // but a fixed number, not a leak (counted over several lives, 2026-12-27)
+  bot.setMaxListeners(40)
+  bot.once('inject_allowed', () => bot._client.setMaxListeners(40))
   bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
+  bot.loadPlugin(require('./skills/sight'))
+  bot.loadPlugin(require('./skills/combat').armed)
   trackVehicle(bot)
   session.emit('bot', bot) // for the viewer
   // after a respawn the server is back on the first hotbar slot, mineflayer is not
@@ -93,7 +99,11 @@ function start () {
     stall.install(ctx)
     badworld.watch(ctx, { enabled: serverReset.enabled, replace: resetWorld })
     session.ctx = ctx
-    planner.run(ctx).catch((err) => log.warn(`Planner crashed: ${err.stack}`))
+    planner.run(ctx).catch((err) => {
+      log.warn(`Planner crashed: ${err.stack}`)
+      // without a planner the bot only stands around: a new session brings one back
+      setTimeout(() => { if (!ctx.aborted) ctx.bot.quit() }, 10000)
+    })
   }
   const stop = (reason) => {
     if (session.ctx) session.ctx.aborted = reason
@@ -147,6 +157,8 @@ function start () {
     // whatever killed it right after the spawn is still waiting there: no going back for items
     if (stats.stats.world.earlyDeaths > before) memory.set('death', null)
     memory.set('life', [])
+    if (/end/.test(bot.game.dimension)) memory.set('rearm', true)
+    memory.set('provisioned', null) // the food is gone with the rest
     stop('death')
     alive = false
     const { world } = stats.stats

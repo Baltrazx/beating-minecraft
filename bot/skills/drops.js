@@ -1,6 +1,6 @@
 // Planned water-bucket drops: the path search may jump off a cliff, pillar or ravine wall when
 // that beats walking, digging or climbing down. The catch itself is done by mlg.js, which pours
-// water under any long fall; here the drop is planned, and the bot walks off the right edge.
+// water under any long fall and walks off the edge (mlg.leap); here the drop is planned.
 const { Vec3 } = require('vec3')
 const Move = require('mineflayer-pathfinder/lib/move')
 
@@ -93,35 +93,6 @@ async function until (ctx, check, ms) {
   return check()
 }
 
-// Walk off the edge and hold the middle of the column below.
-async function stepOff (ctx, { cell, side, height }) {
-  const { bot } = ctx
-  const mid = cell.offset(side[0] + 0.5, 0, side[1] + 0.5)
-  const clamp = (v) => Math.max(-0.12, Math.min(0.12, v))
-  let left = false
-  const steer = () => {
-    const { position, velocity, onGround } = bot.entity
-    if (onGround) return
-    if (!left) {
-      left = true
-      bot.setControlState('forward', false)
-    }
-    velocity.x = clamp((mid.x - position.x) * 0.4)
-    velocity.z = clamp((mid.z - position.z) * 0.4)
-  }
-  bot.on('physicsTick', steer)
-  try {
-    await bot.look(Math.atan2(-side[0], -side[1]), 0, true)
-    bot.setControlState('forward', true)
-    if (!await until(ctx, () => left, 2000)) return
-    await until(ctx, () => bot.entity.onGround && bot.entity.position.y < cell.y - height + 1.5, 10000)
-    await until(ctx, () => !ctx.mlg.busy, 15000)
-  } finally {
-    bot.removeListener('physicsTick', steer)
-    bot.setControlState('forward', false)
-  }
-}
-
 // mlg.js gives up on the water after a few tries; on a slow server one more gets it back.
 async function scoop (ctx) {
   const { bot } = ctx
@@ -149,7 +120,7 @@ async function jump (ctx, drop) {
   if (!await until(ctx, () => bot.entity.onGround, 1000) || !ready()) return refuse()
   const health = bot.health
   ctx.think(`Dropping ${drop.height} blocks with the water bucket`)
-  await stepOff(ctx, drop)
+  await ctx.mlg.leap(drop.side)
   if (!hasBucket(bot) && bot.health > 0) await scoop(ctx)
   const down = bot.entity.position.y < drop.cell.y - drop.height + 1.5
   if (down && hasBucket(bot) && bot.health >= health - 1) return

@@ -10,6 +10,8 @@ events the skills use. It is the default; `PATHFINDER=old` goes back to the libr
 | `knowledge.js`, `blocks.js` | Every block of the game by kind, and per block state its geometry from the collision boxes |
 | `grid.js` | A copy of the loaded world in shared memory |
 | `worker.js`, `search.js` | A* in a worker thread, so planning costs no physics ticks |
+| `pages.js` | What the search keeps in typed arrays: the cells it has looked at, the places reached and their queue |
+| `warmup.js` | A few searches on a made-up world in a new worker, so that the first real one runs compiled code |
 | `goals.js`, `movements.js` | The goals and settings the skills use |
 | `executor.js`, `walk.js` | Carries a path out tick by tick |
 | `swim.js` | Sprint-swimming, which mineflayer's physics does not have |
@@ -79,6 +81,24 @@ Every rule comes from a death or a stuck bot.
 
 The cost of a way does not know food, mobs or light; those stay with the skills.
 
+## Setting off early
+
+A search for a new goal hands out the first few steps after about 45 ms (`early`), as far as all of
+the best candidates agree on them, and goes on searching; the full path is joined to the steps
+already walked. `PATHFINDER_EARLY=off` turns it off. Measured over 28 goals on the test server, the
+first control input came after 146 ms in the median (before: 325 ms), p90 201 ms (1275 ms).
+
+## Speed
+
+The search works on its own copy of each 16x16x16 section it looks at (`pages.js`), with the block
+flags beside the states, keeps its places in typed arrays, and leaves out the geometry of a move
+whose target already has a cheaper way. It finds the same paths as the version on plain objects did
+(checked step by step on saved terrain), about twice as fast. The only difference seen: the reason
+given for "no path" may name one obstacle fewer.
+
+`Terrain` in `search.js` reads the live grid and serves the main thread; `Paged` overrides the
+questions the search asks millions of times. A rule changed in one has to be changed in the other.
+
 ## Tests
 
     node pathfinder/test-blocks.js    # every block and state is classified
@@ -87,6 +107,7 @@ The cost of a way does not know food, mobs or light; those stay with the skills.
     node pathfinder/bench/run.js      # both pathfinders over the courses on the test server
 
     node pathfinder/bench/wild.js     # walks over the generated world, --dimension nether, --seed
+    node pathfinder/bench/speed.js <dir> [out.json] [compare.json]  # search speed and path cost on dumped grids
 
 The swim courses: `swim-long` (speed in open water), `swim-cruise` (stays in the swimming pose and
 level over a long straight swim), `swim-deep` (dive to the bottom), `swim-gap` (through a gap one

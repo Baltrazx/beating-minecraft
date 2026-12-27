@@ -1,8 +1,9 @@
-const { getAir, headInWater, goto, tryGoto, explore, NEIGHBOURS } = require('./move')
+const { getAir, goto, tryGoto, explore, NEIGHBOURS } = require('./move')
 const { tossJunk, unwanted } = require('./inventory')
 
 const { LOGS } = require('./logs')
 const { onLedge } = require('./footing')
+const { headWet } = require('./breathe')
 const danger = require('../brain/danger')
 
 const key = (p) => `${p.x},${p.y},${p.z}`
@@ -40,7 +41,7 @@ async function ensureTool (ctx, block) {
   ctx.tooling = true
   try {
     const fits = (name) => tools[mcData.itemsByName[name].id]
-    const cobble = ['cobblestone', 'cobbled_deepslate']
+    const cobble = ['cobblestone', 'cobbled_deepslate', 'blackstone']
     if (fits('wooden_pickaxe')) {
       if (ctx.count(cobble) >= 3) await craft(ctx, 'stone_pickaxe')
       else await craft(ctx, 'wooden_pickaxe')
@@ -64,8 +65,8 @@ async function dig (ctx, block) {
   if (dropsStalactite(ctx, block.position)) throw new Error('A stalactite hangs below that would crush me')
   if (!bot.canDigBlock(block)) throw new Error(`${block.name} cannot be dug`)
   // under water everything takes five times as long, obsidian longer than the air lasts
-  if (headInWater(ctx) && bot.digTime(block) > 12000) throw new Error(`${block.name} takes too long under water`)
-  const watch = () => { if (bot.oxygenLevel < 8 && headInWater(ctx)) bot.stopDigging() }
+  if (headWet(bot) && bot.digTime(block) > 12000) throw new Error(`${block.name} takes too long under water`)
+  const watch = () => { if (bot.oxygenLevel < 8 && headWet(bot)) bot.stopDigging() }
   bot.on('breath', watch)
   try {
     await bot.dig(block, true)
@@ -132,6 +133,17 @@ async function digTo (ctx, pos) {
   return false
 }
 
+// Down in the mine with next to nothing left to eat: time to break off, unless food has to wait.
+const MINING = new Set(['iron', 'armor', 'diamonds', 'goldboots'])
+function checkFood (ctx) {
+  if (!MINING.has(ctx.goalId) || ctx.dimension() !== 'overworld') return
+  // loaded late: the goals build on the skills
+  const { foodCount, FOOD_LOW } = require('../goals/overworld')
+  const food = require('../goals').find((g) => g.id === 'food')
+  if (foodCount(ctx) >= FOOD_LOW || food.defer(ctx) || require('../brain/stall').deferred('food')) return
+  throw Object.assign(new Error('Almost out of food'), { hungry: true })
+}
+
 // Mine `blocks` until the inventory holds `count` of `drops`.
 // depth: y level to tunnel at when nothing is in sight (ores), otherwise wander on the surface.
 async function collect (ctx, blocks, drops, count, { depth, maxSeconds = 900, nearby = false } = {}) {
@@ -155,6 +167,7 @@ async function collect (ctx, blocks, drops, count, { depth, maxSeconds = 900, ne
   let level = { y: bot.entity.position.y, since: Date.now() }
   while (ctx.count(drops) < count) {
     await ctx.checkpoint()
+    if (depth !== undefined) checkFood(ctx)
     if (Date.now() > deadline) throw new Error(`Timed out collecting ${blocks[0]}`)
     await tossJunk(ctx)
     ctx.think(`Collecting ${blocks === LOGS ? 'wood' : blocks[0]} (${ctx.count(drops)}/${count})`)

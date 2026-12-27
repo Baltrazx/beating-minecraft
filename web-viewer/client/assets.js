@@ -82,9 +82,9 @@ let shared = null
 function loadAssets () {
   shared ||= (async () => {
     const info = await json('assets/blocks-info.json')
-    const [atlas, skins, mobs, icons, sheet, models, modelSheet] = await Promise.all([arrayTexture('assets/atlas.bin', 16, info.layers), arrayTexture('assets/skins.bin', 64, info.skins), json('assets/mobs.json'), json('assets/icons.json'), loadImage('assets/icons.png'), json('assets/items3d.json'), loadImage('assets/items3d.png')])
+    const [atlas, skins, mobs, icons, sheet, models, modelSheet, hanging] = await Promise.all([arrayTexture('assets/atlas.bin', 16, info.layers), arrayTexture('assets/skins.bin', 64, info.skins), json('assets/mobs.json'), json('assets/icons.json'), loadImage('assets/icons.png'), json('assets/items3d.json'), loadImage('assets/items3d.png'), json('assets/hanging.json')])
     const workers = createWorkers(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 2)))
-    return { atlas, skins, mobs, icons, sheet, models, modelSheet, workers }
+    return { atlas, skins, portal: info.portal, mobs, icons, sheet, models, modelSheet, hanging, workers }
   })()
   return shared
 }

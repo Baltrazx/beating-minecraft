@@ -1,6 +1,7 @@
 // The water bucket "MLG": pour water just before hitting the ground, land in it, scoop it up again.
 // It works as a rescue for any long fall in the Overworld, and as a deliberate way down.
-// Never in the Nether, water evaporates there. In the End the dragon fight has its own.
+// Never in the Nether, water evaporates there. In the End only while the dragon fight asks for it
+// (ctx.mlgInEnd): thrown off by the dragon is such a fall.
 const { Vec3 } = require('vec3')
 
 const DEEP = 4 // drops up to this are not worth the water
@@ -19,9 +20,9 @@ const top = (b) => b.position.y + Math.max(0, ...b.shapes.map((s) => s[4]))
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 // What the bot would hit first: the highest surface under any corner of its box.
-function groundBelow (bot, pos) {
+function groundBelow (bot, pos, width = 0.299) {
   let best = null
-  for (const [ox, oz] of [[0, 0], [-0.299, -0.299], [0.299, -0.299], [-0.299, 0.299], [0.299, 0.299]]) {
+  for (const [ox, oz] of [[0, 0], [-width, -width], [width, -width], [-width, width], [width, width]]) {
     const x = Math.floor(pos.x + ox)
     const z = Math.floor(pos.z + oz)
     const from = Math.floor(pos.y + 0.01)
@@ -35,6 +36,22 @@ function groundBelow (bot, pos) {
       if (!best || height > best.height + 1e-6) best = { block, height, soft }
       break
     }
+  }
+  return best
+}
+
+// The column to come down in, as its middle. Water lands in one block only, so a fall with a swing
+// to it (off an edge at a run, knocked back) would end beside the water. The column the bot is
+// over, or if that one ends in lava or in nothing, the nearest one under a corner of its box.
+function column (bot, pos) {
+  let best = null
+  for (const [ox, oz] of [[0, 0], [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
+    const mid = new Vec3(Math.floor(pos.x + ox) + 0.5, pos.y, Math.floor(pos.z + oz) + 0.5)
+    const ground = groundBelow(bot, mid, 0)
+    if (!ground || HARMFUL.test(ground.block.name)) continue
+    if (/lava/.test(bot.blockAt(new Vec3(mid.x, Math.floor(ground.height), mid.z).floored())?.name)) continue
+    if (ox === 0 && oz === 0) return mid
+    if (!best || mid.distanceTo(pos) < best.distanceTo(pos)) best = mid
   }
   return best
 }
@@ -61,7 +78,8 @@ function createMlg (ctx) {
   let busy = false // from the start of a rescue until the water is back
 
   const bucket = () => bot.inventory.items().find((i) => i.name === 'water_bucket')
-  const allowed = () => ctx.dimension() === 'overworld' && bot.game.gameMode === 'survival'
+  const allowed = () => bot.game.gameMode === 'survival' &&
+    (ctx.dimension() === 'overworld' || (ctx.dimension() === 'end' && !!ctx.mlgInEnd?.()))
 
   // synchronous for the hotbar: there may be no time to wait
   function hold (item) {
@@ -127,13 +145,23 @@ function createMlg (ctx) {
       fall = { from: peak, clicked: false, landed: false }
       takeOver()
     }
-    if (fall.landed || fall.clicked) return
+    if (fall.landed) return
+    // also after the click: the bot has to come down where the water is
+    steer(fall.target ? fall.target.offset(0.5, 0, 0.5) : column(bot, entity.position))
+    if (fall.clicked) return
     const item = bucket()
     if (item) hold(item)
     if (entity.velocity.y < -SPEED) {
       const ground = groundBelow(bot, entity.position)
       if (ground && entity.position.y - ground.height < 12) entity.velocity.y = -SPEED
     }
+  }
+
+  function steer (mid) {
+    if (!mid) return
+    const { position, velocity } = bot.entity
+    velocity.x = clamp((mid.x - position.x) * 0.4, -0.15, 0.15)
+    velocity.z = clamp((mid.z - position.z) * 0.4, -0.15, 0.15)
   }
 
   // Runs right after the position went out to the server, so the server judges the click from
@@ -150,6 +178,8 @@ function createMlg (ctx) {
     // straight down, or at the edge of a higher block that only a corner of the bot is over
     const aim = aimAt(ground, pos)
     if (!aim || pos.y + EYE - aim.y > CLICK) return
+    // something else may have let go of it: without sneaking the water goes into a slab
+    bot.setControlState('sneak', true)
     const dx = aim.x - pos.x
     const dz = aim.z - pos.z
     const flat = Math.hypot(dx, dz)
@@ -186,6 +216,7 @@ function createMlg (ctx) {
     for (const dy of [1, 0, 2]) {
       const block = bot.blockAt(target.offset(0, dy, 0))
       if (block?.name === 'water' && block.metadata === 0) return block
+      if (block?.getProperties?.().waterlogged === true) return block
     }
     return null
   }
@@ -329,17 +360,27 @@ function createMlg (ctx) {
     return stepOff(edge)
   }
 
+  // Off the edge of the block the bot stands on, towards `side` ([dx, dz]), however high it is:
+  // the water takes the fall. False without water or where no fall is caught.
+  async function leap (side) {
+    if (!allowed() || busy || !bucket() || !bot.entity.onGround) return false
+    await bot.equip(bucket(), 'hand')
+    return stepOff({ cell: bot.entity.position.offset(0, 0.2, 0).floored(), side })
+  }
+
   function uninstall () {
     bot.removeListener('physicsTick', watch)
     bot.removeListener('move', click)
     bot.removeListener('forcedMove', putBack)
+    bot.removeListener('death', onDeath)
   }
+  const onDeath = () => { if (busy) release() }
   bot.on('physicsTick', watch)
   bot.on('move', click)
   bot.on('forcedMove', putBack)
-  bot.on('death', () => { if (busy) release() })
+  bot.on('death', onDeath)
 
-  return { down, uninstall, get busy () { return busy } }
+  return { down, leap, uninstall, get busy () { return busy } }
 }
 
 module.exports = { createMlg, groundBelow }
