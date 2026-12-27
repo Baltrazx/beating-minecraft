@@ -7,6 +7,7 @@ const { equip } = require('../skills/inventory')
 const { placeNearby } = require('../skills/build')
 const { roam } = require('../skills/perch')
 const { FOODS } = require('../skills/survival')
+const durability = require('../skills/durability')
 
 const STONE = [['stone', 'cobblestone', 'deepslate'], ['cobblestone', 'cobbled_deepslate']]
 const IRON = ['iron_ore', 'deepslate_iron_ore']
@@ -105,8 +106,9 @@ async function food (ctx, target = FOOD_TARGET) {
 
 // Make sure at least n iron ingots are in the inventory.
 async function ingots (ctx, n) {
-  const missing = n - ctx.count('iron_ingot')
-  if (missing <= 0) return
+  if (n <= ctx.count('iron_ingot')) return
+  // on the same trip: iron for whatever will wear out before long
+  const missing = n + durability.owed(ctx, 'iron') - ctx.count('iron_ingot')
   if (ctx.count('raw_iron') < missing) {
     // coal is only a convenience, the furnace burns planks just as well: not worth a long search
     if (ctx.count(['coal', 'charcoal']) < 4) await collect(ctx, COAL, 'coal', 6, { depth: 48, maxSeconds: 90 }).catch(rethrowAbort(ctx))

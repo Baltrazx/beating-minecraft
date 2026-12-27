@@ -1,7 +1,7 @@
 // bot.findBlocks without the stalls. Mineflayer skips a chunk section only if its palette lacks
 // what is looked for, and a section of one single block (all air, all netherrack) has no palette:
 // it builds a Block for each of its 4096 cells, seconds in all for a search over 128 blocks. This
-// reads the state numbers instead. Same results, in the same order.
+// reads the state numbers instead. Same results, in the same order (but see the diagonals below).
 const { Vec3 } = require('vec3')
 const { iterators } = require('prismarine-world')
 
@@ -31,7 +31,10 @@ function fastFind (bot) {
     const point = (options.point || bot.entity.position).floored()
     const maxDistance = options.maxDistance || 16
     const count = options.count || 1
-    const it = new iterators.OctahedronIterator(new Vec3(point.x >> 4, point.y >> 4, point.z >> 4), Math.ceil((maxDistance + 8) / 16))
+    // Unlike mineflayer: it walks sections by the sum of their offsets, so a short search never got
+    // to the diagonal ones, and a crafting table just across a chunk corner was not found.
+    const reach = Math.ceil((maxDistance + 8) / 16) + (maxDistance <= 16 ? 2 : 0)
+    const it = new iterators.OctahedronIterator(new Vec3(point.x >> 4, point.y >> 4, point.z >> 4), reach)
     const seen = new Set()
     const minY = bot.game.minY
     const sections = bot.game.height >> 4

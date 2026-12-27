@@ -1,7 +1,7 @@
 // The facts about every block state: what kind it is (knowledge.js) and its geometry, computed
 // from the collision boxes. Computed lazily, once per state; used by the search worker and by
 // the walking code on the main thread alike.
-const { KINDS, kindsOf } = require('./knowledge')
+const { KINDS, kindsOf, kindOfMod } = require('./knowledge')
 
 const F = {
   SOLID: 1, // has a body over the middle of the cell
@@ -69,7 +69,8 @@ function createTable (version) {
 
   function compute (state) {
     const block = Block.fromStateId(state, 0)
-    const kinds = block ? kindsOf(block.name) : []
+    const mod = block && registry.blocks[block.type].mod
+    const kinds = mod ? ['mod'] : block ? kindsOf(block.name) : []
     if (!kinds.length) {
       // never happens for a tested version: an unknown block is a wall nobody touches
       flags[state] = F.SOLID | F.NOBREAK | F.NOSTAND | F.NOPLACE
@@ -77,7 +78,7 @@ function createTable (version) {
       speed[state] = 1
       return
     }
-    const kind = KINDS[kinds[0]]
+    const kind = mod ? kindOfMod(mod) : KINDS[kinds[0]]
     const props = block.getProperties()
     let shapes = block.shapes
     if (kind.hollow) shapes = [[0, 0, 0, 1, 1, 1]]

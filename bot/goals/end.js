@@ -12,7 +12,7 @@ const { craft, packUpTable } = require('../skills/craft')
 const { equip, best } = require('../skills/inventory')
 const { cobble, rethrowAbort } = require('./overworld')
 const { FOODS } = require('../skills/survival')
-const { toOverworld } = require('./nether')
+const { toOverworld, NEIGHBOURS } = require('./nether')
 const { slay } = require('./dragon')
 
 async function eyes (ctx) {
@@ -231,12 +231,47 @@ async function findLand (ctx, saved) {
   return land
 }
 
+const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// Water standing over the portal: a room with the sea all round it.
+const sunk = (ctx, saved) => [6, 8, 10, 12].some((dy) => /^(water|kelp|kelp_plant|seagrass|tall_seagrass)$/.test(ctx.bot.blockAt(saved.offset(0, dy, 0))?.name))
+
+// Into such a room nothing can be dug unless the water may follow. Doors to take along make air
+// on the way where there is none (breathe.js).
+async function diveIn (ctx, saved) {
+  const { bot, movements } = ctx
+  const lava = (block) => NEIGHBOURS.some((n) => bot.blockAt(block.position.plus(n))?.name === 'lava') ? 100 : 0
+  lava.describe = () => null // our pathfinder never digs next to lava anyway
+  ctx.think('The portal room is under the sea, diving for it')
+  if (!bot.inventory.items().some((i) => i.name.endsWith('_door'))) {
+    const wood = bot.inventory.items().map((i) => /^(.+)_(planks|log)$/.exec(i.name)).find(Boolean)
+    if (wood) await craft(ctx, `${wood[1].replace('stripped_', '')}_door`).catch(rethrowAbort(ctx))
+  }
+  const flow = movements.dontCreateFlow
+  movements.exclusionAreasBreak.push(lava)
+  try {
+    for (let i = 0; i < 8 && bot.entity.position.distanceTo(saved) > 4; i++) {
+      await ctx.checkpoint()
+      // surfacing for air breaks the walk off: go on once the lungs are full again
+      while (ctx.emergency && !ctx.aborted) await ctx.sleep(200)
+      movements.dontCreateFlow = false
+      await tryGoto(ctx, new ctx.goals.GoalNear(saved.x, saved.y + 1, saved.z, 3), { timeout: 90000 })
+    }
+  } finally {
+    movements.dontCreateFlow = flow
+    movements.exclusionAreasBreak.splice(movements.exclusionAreasBreak.indexOf(lava), 1)
+  }
+  return bot.entity.position.distanceTo(saved) <= 4
+}
+
 // Walk down to the portal room in several attempts: silverfish and dead ends interrupt.
 async function toPortalRoom (ctx) {
   const { bot } = ctx
   const saved = new Vec3(...ctx.memory.get('endPortal'))
   const there = () => bot.entity.position.distanceTo(saved) <= 8
   if (bot.entity.position.distanceTo(saved) > 120) await travelXZ(ctx, saved.x, saved.z)
+  // from nearby first, if it lies under the sea; by the tunnel from dry land if that gets nowhere
+  if (!there() && flatDistance(bot.entity.position, saved) < 64 && sunk(ctx, saved) && await diveIn(ctx, saved)) return
   let land = null
   let stuck = 0
   // far below: in short steps, a path through that much rock is too long to plan in one go
@@ -451,4 +486,4 @@ async function dragon (ctx) {
   await slay(ctx)
 }
 
-module.exports = { eyes, stronghold, dragon, enterEnd, travelXZ }
+module.exports = { eyes, stronghold, dragon, enterEnd, travelXZ, toPortalRoom }

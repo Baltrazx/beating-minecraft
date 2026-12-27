@@ -30,6 +30,9 @@ const PORT = Number(process.env.MC_PORT || 25610)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// walks of the bench are not real trouble: nothing of them is kept (pathfinder/record.js)
+process.env.PATHFINDER_RECORD ||= 'off'
+
 let sequence = 0
 // wait until the server has worked through everything sent before
 async function sync (bot) {
@@ -48,9 +51,9 @@ async function sync (bot) {
   await seen
 }
 
-function join (finder) {
+function join (finder, name = finder === 'old' ? 'PathOld' : 'PathNew') {
   return new Promise((resolve, reject) => {
-    const bot = mineflayer.createBot({ host: HOST, port: PORT, username: finder === 'old' ? 'PathOld' : 'PathNew', version: '26.1', auth: 'offline' })
+    const bot = mineflayer.createBot({ host: HOST, port: PORT, username: name, version: '26.1', auth: 'offline' })
     if (finder === 'old') {
       bot.loadPlugin(oldPlugin)
       // as bot.js sets the library up

@@ -6,6 +6,7 @@
 // the best way to the edge of the known world is certain.
 const { F } = require('./blocks')
 const { Pages, Nodes, CUBE, SHAPELESS } = require('./pages')
+const { nowhereToStand, shutIn } = require('./enclosed')
 
 const WALK = 3.6 // ticks per block, sprinting
 const DIAG = WALK * Math.SQRT2
@@ -18,6 +19,9 @@ const WEIGHT = 1.15
 const LIFT = 6
 const TURN = 2 // what a corner in a bridge costs, in blocks walked
 const MAX_NODES = 400000
+// places looked at before it is asked, once, whether the goal is shut in (enclosed.js): most
+// searches are over by then
+const DOUBT = 768
 // A search that is still on after this many ms hands out the start of the way already, so the bot
 // is moving while the rest is worked out. After twice as long it guesses if it has to.
 const EARLY = 45
@@ -364,11 +368,14 @@ class Terrain {
     if (cost !== undefined) return cost
     cost = 0
     const nether = this.rules.dimension === 'nether'
+    // on a bridge of one's own, sneaking, lava below is no more than a thing to be careful of: at
+    // the full price every way over a lake looked worse than any way round it
+    const lava = sneaking && nether ? 5 : 14
     for (const [dx, dz] of SIDES) {
       for (let dy = -1; dy <= 1; dy++) {
         const f = this.f(x + dx, y + dy, z + dz)
         if (f < 0) continue
-        if (f & F.LAVA) cost += 14
+        if (f & F.LAVA) cost += lava
         else if (f & F.HARM && dy >= 0) cost += 3 // a jump beside it clips it with the edge of a shoe
       }
       const drop = sneaking ? 0 : this.dropBeside(x + dx, y, z + dz)
@@ -377,7 +384,7 @@ class Terrain {
     for (const [dx, dz] of CORNERS) {
       for (let dy = -1; dy <= 0; dy++) {
         const f = this.f(x + dx, y + dy, z + dz)
-        if (f >= 0 && f & F.LAVA) cost += 4
+        if (f >= 0 && f & F.LAVA) cost += lava > 5 ? 4 : 1
       }
     }
     const head = this.f(x, y + 1, z)
@@ -641,13 +648,14 @@ class Paged extends Terrain {
   penalty (x, y, z, sneaking) {
     let cost = 0
     const nether = this.rules.dimension === 'nether'
+    const lava = sneaking && nether ? 5 : 14
     for (let s = 0; s < 4; s++) {
       const tx = x + SIDES[s][0]
       const tz = z + SIDES[s][1]
       for (let dy = -1; dy <= 1; dy++) {
         const f = this.pages.f(tx, y + dy, tz)
         if (f === -1 || !(f & (F.LAVA | F.HARM))) continue
-        if (f & F.LAVA) cost += 14
+        if (f & F.LAVA) cost += lava
         else if (dy >= 0) cost += 3 // a jump beside it clips it with the edge of a shoe
       }
       const drop = sneaking ? 0 : this.dropBeside(tx, y, tz)
@@ -658,7 +666,7 @@ class Paged extends Terrain {
       const tz = z + CORNERS[c][1]
       for (let dy = -1; dy <= 0; dy++) {
         const f = this.pages.f(tx, y + dy, tz)
-        if (f !== -1 && f & F.LAVA) cost += 4
+        if (f !== -1 && f & F.LAVA) cost += lava > 5 ? 4 : 1
       }
     }
     const head = this.pages.f(x, y + 1, z)
@@ -1235,6 +1243,20 @@ function run (table, request, aborted, early) {
     return v
   }
 
+  // no way at all: nothing to walk towards either
+  const hopeless = (why) => ({
+    status: 'noPath',
+    steps: [],
+    cost: 0,
+    expanded,
+    time: performance.now() - began,
+    left: nodes.h[first],
+    hopeless: true,
+    reason: `${why}, looked at ${expanded} places`
+  })
+  const checking = rules.enclosedCheck !== false
+  if (checking && nowhereToStand(world, goal) && !goal.isEnd(place(start.x, start.y, start.z))) return hopeless('there is nothing to stand on at the goal')
+
   let end = 0
   let status = 'noPath'
   while (nodes.size) {
@@ -1256,6 +1278,7 @@ function run (table, request, aborted, early) {
       bestScore = score
     }
     expand(node)
+    if (expanded + 1 === (rules.doubt ?? DOUBT) && checking && shutIn(world, goal, start)) return hopeless('the goal is shut in')
     if (++expanded === 6000 || expanded === 24000) {
       weight = expanded === 6000 ? 2 : 3.5
       for (let i = 0; i < nodes.size; i++) nodes.f[nodes.queue[i]] = rank(nodes.queue[i])

@@ -1,6 +1,7 @@
 // The search runs here, off the thread that ticks the physics.
 const { parentPort, workerData } = require('worker_threads')
 const { Grid } = require('./grid')
+require('../mods').install(workerData.version, { folder: workerData.mods }) // before anything reads the game's data
 const { table } = require('./blocks')
 const { revive } = require('./goals')
 const { search } = require('./search')

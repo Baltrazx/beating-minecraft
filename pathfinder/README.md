@@ -17,6 +17,8 @@ events the skills use. It is the default; `PATHFINDER=old` goes back to the libr
 | `swim.js` | Sprint-swimming, which mineflayer's physics does not have |
 | `jump.js` | Plays a jump through with the game's physics before it is taken |
 | `scaffolding.js` | Teaches mineflayer's physics scaffolding: walked into, climbed, sunk through, stood on |
+| `enclosed.js` | Is a goal shut in, or nowhere to stand on? Asked by the search so that it gives up early |
+| `record.js` | Flight recorder: terrain, goal and rules of a walk that went wrong |
 | `index.js` | The plugin |
 
 ## Bridges
@@ -88,6 +90,29 @@ the best candidates agree on them, and goes on searching; the full path is joine
 already walked. `PATHFINDER_EARLY=off` turns it off. Measured over 28 goals on the test server, the
 first control input came after 146 ms in the median (before: 325 ms), p90 201 ms (1275 ms).
 
+## Goals that cannot be reached
+
+Before a search the goal is looked at (is there anything to stand on?), and once it has looked at
+768 places a flood from the goal asks whether it is shut in (`enclosed.js`). Both err towards
+"reachable": only lava and unbreakable full blocks count as walls, unloaded chunks as unknown. The
+answer is `noPath` with `hopeless: true`. `rules.enclosedCheck: false` turns it off.
+
+## What goes wrong is kept
+
+A walk that gets stuck, times out, finds no path, or costs health (fall, lava, fire, drowning) is
+written to `data/failures/` (the terrain around, start, goal, rules, what happened). Rate limited
+(10 s apart, one kind at one place per 10 minutes) and capped at 200 files or 20 MB.
+`PATHFINDER_RECORD=off` turns it off, a directory moves it.
+
+    node pathfinder/bench/replay.js <files or dirs>    # plan the cases again, offline
+    node pathfinder/bench/replay.js --accept <...>     # keep the outcome as what is expected
+
+## Ghasts
+
+The walk takes no notice of ghasts: it plans, bridges and jumps as ever. A fireball is hit back
+(`bot/skills/fireball.js`, on in the Nether stages). The blow is given with a look at the ghast that
+only the server hears, so the bot's own view and controls are not touched.
+
 ## Speed
 
 The search works on its own copy of each 16x16x16 section it looks at (`pages.js`), with the block
@@ -106,6 +131,7 @@ questions the search asks millions of times. A rule changed in one has to be cha
     node pathfinder/test-scaffolding.js  # the scaffolding physics
     node pathfinder/bench/run.js      # both pathfinders over the courses on the test server
 
+    node pathfinder/bench/nether.js   # long walks in the Nether, the ground put back before each
     node pathfinder/bench/wild.js     # walks over the generated world, --dimension nether, --seed
     node pathfinder/bench/speed.js <dir> [out.json] [compare.json]  # search speed and path cost on dumped grids
 

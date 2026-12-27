@@ -151,4 +151,11 @@ function kindsOf (name) {
   return found.length ? found : broad.filter(([, k]) => k.match.test(name)).map(([kind]) => kind)
 }
 
-module.exports = { KINDS, BROAD, kindsOf }
+// A block of a mod is in no list. What the server says about it has to do (see mods/): whatever
+// holds data is a machine or a store, so it is neither dug nor clicked in passing; liquids are
+// avoided like lava, as nobody knows what they do.
+const kindOfMod = ({ entity, climbable, fluid, replaceable }) => fluid
+  ? { lava: true, noBody: true }
+  : { noBreak: entity, noPlace: entity, climb: climbable, replace: replaceable && !entity }
+
+module.exports = { KINDS, BROAD, kindsOf, kindOfMod }

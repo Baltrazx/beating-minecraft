@@ -41,6 +41,7 @@ async function walk (ctx, goal, deadline, interruptible) {
   const corrected = () => corrections++
   const stop = (why) => {
     reason = why
+    if (why === 'stuck' || why === 'timeout') bot.pathfinder.report?.(`walk ${why}`, `goto gave up: ${why}`)
     bot.pathfinder.setGoal(null)
   }
   const watchdog = setInterval(() => {
@@ -52,8 +53,11 @@ async function walk (ctx, goal, deadline, interruptible) {
     // the server putting the bot back over and over means it walks into something
     if (stale >= 12 || (stale >= 2 && corrections > 5)) return stop('stuck')
     corrections = 0
-    if (interruptible && ctx.threat && ctx.threat()) stop('threat')
   }, 1000)
+  // a second is a long time with a mob closing in: look around more often than that
+  const lookout = setInterval(() => {
+    if (!reason && interruptible && ctx.threat && ctx.threat()) stop('threat')
+  }, 250)
   bot.on('forcedMove', corrected)
   // The library calls any empty path an arrival, also "there is no way at all": callers believed
   // they were there and asked again and again.
@@ -89,6 +93,7 @@ async function walk (ctx, goal, deadline, interruptible) {
     throw new Error(`No way there (${reason || err.message})`)
   } finally {
     clearInterval(watchdog)
+    clearInterval(lookout)
     bot.removeListener('forcedMove', corrected)
     bot.removeListener('path_update', planned)
     bot.removeListener('physicsTick', atEdge)

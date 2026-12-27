@@ -1,16 +1,18 @@
 const { Vec3 } = require('vec3')
 const { goto, near, tryGoto, explore, NEIGHBOURS } = require('../skills/move')
 const { dig, pickup } = require('../skills/dig')
+const { watch: watchFireballs } = require('../skills/fireball')
 const { placeAt } = require('../skills/build')
 const { craft, packUpTable } = require('../skills/craft')
 const { FILLER, equip, equipArmor, tossJunk, faceAway } = require('../skills/inventory')
 const { center } = require('../skills/shelter')
-const { attack, weapon, visible, wearsGold, HOSTILE, atThroat } = require('../skills/combat')
+const { weapon, visible, wearsGold, HOSTILE, atThroat, crowded } = require('../skills/combat')
+const { FOODS } = require('../skills/survival')
+const { watchFight } = require('../skills/blazewatch')
 const bed = require('../skills/bed')
 const stats = require('../brain/stats')
 const { fillWater, cobble, rethrowAbort, goldBoots, food, foodCount, iron } = require('./overworld')
 
-const RETREAT = 15 // health at which to get out of the line of fire
 // more than the eyes need: a few may be lost or break
 const BLAZE_RODS = 9
 const PEARLS = 16
@@ -1190,11 +1192,11 @@ async function usePortal (ctx, kind) {
 
 // A long way in several attempts: a fight or a dead end must not give the whole trip up.
 async function travel (ctx, pos, range, attempts = 8) {
-  if (ctx.dimension() === 'nether' && ctx.bot.entity.position.distanceTo(pos) > 24) {
-    // cross country at fortress height, climb or descend only near the end
-    const flat = flatTo(ctx.bot.entity.position, pos)
-    if (flat > 64) await march(ctx, pos, { y: 70, range: 48, timeout: 10 * 60000 })
-    await march(ctx, pos, { y: pos.y, level: true, range: 12, timeout: 5 * 60000 })
+  const nether = ctx.dimension() === 'nether'
+  if (nether && ctx.bot.entity.position.distanceTo(pos) > 24) {
+    // across the country as on the way out; our own steps only where that gets nowhere
+    await roamTo(ctx, pos, () => false, 5 * 60000)
+    if (flatTo(ctx.bot.entity.position, pos) > 48) await march(ctx, pos, { y: 70, range: 24, timeout: 10 * 60000 })
   }
   let still = 0
   for (let i = 0; i < attempts && ctx.bot.entity.position.distanceTo(pos) > range + 1; i++) {
@@ -1204,6 +1206,11 @@ async function travel (ctx, pos, range, attempts = 8) {
     // not a step twice in a row: the caller has to try something else
     still = ctx.bot.entity.position.distanceTo(from) < 2 ? still + 1 : 0
     if (still >= 2) break
+  }
+  // the height of it not reached: our own steps climb or dig down there
+  if (nether && ctx.bot.entity.position.distanceTo(pos) > range + 1) {
+    await march(ctx, pos, { y: pos.y, level: true, range: Math.max(range, 4), timeout: 3 * 60000 })
+    if (ctx.bot.entity.position.distanceTo(pos) > range + 1) await tryGoto(ctx, new ctx.goals.GoalNear(pos.x, pos.y, pos.z, range), { timeout: 60000 })
   }
 }
 
@@ -1385,19 +1392,6 @@ async function takeStep (ctx, step) {
     await ctx.sleep(100)
     if (!solid(ctx, floor)) throw new Error('Floor was not built')
   }
-  // a fireball throws us off a bare bridge: give it a railing while there is something that shoots
-  if (step.build && Object.values(bot.entities).some((e) => (e.name === 'blaze' || e.name === 'ghast') &&
-    e.position.distanceTo(bot.entity.position) < 48)) {
-    for (const side of [new Vec3(step.dir.z, 0, step.dir.x), new Vec3(-step.dir.z, 0, -step.dir.x)]) {
-      if (ctx.count(FILLER) < 8) break
-      try {
-        await plug(ctx, floor.plus(side))
-        await plug(ctx, step.next.plus(side))
-      } catch (err) {
-        rethrowAbort(ctx)(err)
-      }
-    }
-  }
   const mid = step.next.offset(0.5, 0, 0.5)
   // sneaking keeps us from walking over an edge, which is wanted on the way down
   const drop = HORIZONTAL.some((side) => !solid(ctx, floor.plus(side)) && !solid(ctx, floor.plus(side).offset(0, -1, 0)))
@@ -1407,7 +1401,6 @@ async function takeStep (ctx, step) {
   try {
     for (let i = 0; i < 40 && !there; i++) {
       if (ctx.emergency) throw new Error('Emergency')
-      await brace(ctx)
       const me = bot.entity.position
       there = Math.hypot(mid.x - me.x, mid.z - me.z) < 0.45 && Math.abs(me.y - mid.y) < 0.6 && bot.entity.onGround
       if (there) break
@@ -1428,34 +1421,6 @@ async function takeStep (ctx, step) {
 
 const flatTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
-// A ghast's fireball knocks us off whatever we stand on. Crouched behind the shield and facing it,
-// nothing happens; a blow at the right moment even sends it back.
-async function brace (ctx) {
-  const { bot } = ctx
-  const incoming = () => Object.values(bot.entities).find((e) => e.name === 'fireball' &&
-    e.position.distanceTo(bot.entity.position) < 32)
-  if (!incoming()) return
-  bot.setControlState('forward', false)
-  bot.setControlState('jump', false)
-  bot.setControlState('sneak', true)
-  try {
-    for (let i = 0; i < 40 && incoming(); i++) {
-      const ball = incoming()
-      // a blow sends it the way we look: at the ghast
-      const ghast = bot.nearestEntity((e) => e.name === 'ghast')
-      await bot.lookAt(ghast ? ghast.position.offset(0, 2, 0) : ball.position, true)
-      if (ball.position.distanceTo(bot.entity.position.offset(0, 1.6, 0)) < 4) {
-        shield(ctx, false)
-        bot.attack(ball)
-      } else shield(ctx, true)
-      await ctx.sleep(50)
-    }
-  } finally {
-    shield(ctx, false)
-    bot.setControlState('sneak', false)
-  }
-}
-
 // Building material from arm's length, without a step: wandering off after it from a bridge or a
 // fortress walkway ends in a fall. Drops this close are picked up by themselves.
 async function gather (ctx, here) {
@@ -1473,7 +1438,7 @@ async function gather (ctx, here) {
 // Returns true once within `range` of the target or `done()` says so, false when it gets nowhere.
 // The range is measured on the map; with `level` the height has to be reached too.
 // in the Nether never under the lava sea
-async function march (ctx, target, { y = 70, range = 4, done, level, floor = ctx.dimension() === 'nether' ? FLOOR : -64, timeout = 5 * 60000, think } = {}) {
+async function marching (ctx, target, { y = 70, range = 4, done, level, floor = ctx.dimension() === 'nether' ? FLOOR : -64, timeout = 5 * 60000, think } = {}) {
   const { bot } = ctx
   const deadline = Date.now() + timeout
   const visits = new Map()
@@ -1506,7 +1471,6 @@ async function march (ctx, target, { y = 70, range = 4, done, level, floor = ctx
       if (think) ctx.think(think)
       bot.pathfinder.setGoal(null)
       const here = me.offset(0, 0.3, 0).floored()
-      await brace(ctx)
       // walking on only helps while there is health left for the way
       if (bot.health < 12 && nearestBlaze(ctx, 32)) {
         await shelter(ctx, here)
@@ -1626,6 +1590,7 @@ async function findFortress (ctx) {
 function shield (ctx, up) {
   const { bot } = ctx
   if (up && bot.inventory.slots[45]?.name === 'shield') {
+    if (!bot.shieldUp) ctx.shieldSince = Date.now() // it takes a quarter second to block
     bot.activateItem(true)
     bot.shieldUp = true
   } else if (!up) {
@@ -1671,12 +1636,44 @@ const fireball = (ctx) => Object.values(ctx.bot.entities)
   .some((e) => e.name === 'small_fireball' && e.position.distanceTo(ctx.bot.entity.position) < 8)
 const exposed = (ctx) => blazes(ctx, 24).some((blaze) => visible(ctx.bot, blaze))
 
+// Between two volleys: nothing in the air, and no blaze in sight that will shoot before a meal is
+// down (the first ball comes three seconds after it catches fire, eating takes 1.6). Every blaze
+// is timed, also those behind a wall, so that one stepping out is not taken for a fresh one.
+const MEAL_SAFE = 1200
+function lull (ctx) {
+  const late = blazes(ctx, 24).filter((e) => burning(ctx, e) >= MEAL_SAFE)
+  return !fireball(ctx) && !late.some((e) => visible(ctx.bot, e))
+}
+
+// One item from the hand, broken off the moment a volley is due.
+async function meal (ctx) {
+  const { bot } = ctx
+  const name = bot.heldItem?.name
+  const safe = () => bot.health <= URGENT || !exposed(ctx) || lull(ctx)
+  if (!name || !safe()) throw new Error('Blazes in sight')
+  if (bot.health > URGENT && !/golden_apple/.test(name) && crowded(bot)) throw new Error('Not eating with an enemy at hand')
+  const before = ctx.count(name)
+  shield(ctx, false)
+  bot.activateItem()
+  try {
+    for (const until = Date.now() + 2500; Date.now() < until && ctx.count(name) >= before;) {
+      await ctx.sleep(50)
+      if (!safe()) throw new Error('Stopped eating: a volley is due')
+    }
+  } finally {
+    bot.deactivateItem()
+  }
+}
+
 const nearestBlaze = (ctx, range) => blazes(ctx, range)
   .sort((a, b) => a.position.distanceTo(ctx.bot.entity.position) - b.position.distanceTo(ctx.bot.entity.position))[0]
 
-// Shield towards whoever can shoot at us, also those we cannot reach.
+// Shield towards whoever is about to shoot, failing that the nearest one in sight, also those we
+// cannot reach.
 async function guard (ctx) {
-  const blaze = nearestBlaze(ctx, 32)
+  const seen = blazes(ctx, 24).filter((e) => visible(ctx.bot, e))
+    .sort((a, b) => a.position.distanceTo(ctx.bot.entity.position) - b.position.distanceTo(ctx.bot.entity.position))
+  const blaze = seen.find((e) => charging(e)) || seen[0] || nearestBlaze(ctx, 32)
   if (blaze) await ctx.bot.lookAt(blaze.position.offset(0, 1, 0), true)
   shield(ctx, !!blaze)
 }
@@ -1719,6 +1716,7 @@ async function shelter (ctx, quiet) {
     }
   }
   await fight()
+  await emergency(ctx)
   if (bot.health >= 18) return
   ctx.think('Hurt, taking cover')
   bot.pathfinder.setGoal(null)
@@ -1753,7 +1751,7 @@ async function shelter (ctx, quiet) {
   }
   // health only comes back slowly: stay until it is nearly full
   for (let i = 0; i < 90 && (bot.health < 18 || (bot.food <= 14 && foodCount(ctx))); i++) {
-    shield(ctx, false) // no eating with the shield up
+    if (!exposed(ctx)) shield(ctx, false) // in the open it stays up, meal() lowers it between volleys
     await fight() // one that got in under the cover
     await ctx.checkpoint() // eats
     if (!covered) await guard(ctx)
@@ -1762,9 +1760,7 @@ async function shelter (ctx, quiet) {
   shield(ctx, false)
 }
 
-// Three fireballs come at the end of the three seconds a blaze burns: before that there is
-// nothing to block, and afterwards it pauses.
-const CHARGE_SAFE = 2400
+// How long it has been burning: three fireballs come at the end of three seconds, then a pause.
 function burning (ctx, blaze) {
   const since = ctx.charging || (ctx.charging = new Map())
   if (!charging(blaze)) return since.delete(blaze.id) && 0
@@ -1796,312 +1792,355 @@ function footing (ctx, toward) {
   return { jump: step }
 }
 
-// Straight at them: shield up whenever a volley is due, otherwise the closest one gets hit until
-// it is dead, falling onto it for critical hits (which also never sweep the piglins around).
-// Returns when rods are complete, health is short, or nothing has shown itself for a while.
-async function assault (ctx, anchor, enough, eatNow) {
+// The fight: a short wall a few blocks off the spawner, behind which we wait, heal and eat, and
+// out from it for one blaze at a time. In the open several of them shoot at once, and their touch
+// hurts as much as their fire.
+const URGENT = 8 // eat now, cover or not
+const BREAK_OFF = 12 // a sortie ends here
+const READY = 15 // fit for the next one
+const VOLLEY = 2400 // ms on fire after which its three shots come, a second long
+const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// One item in the middle of things: from the hand, then the sword back and the shield up.
+async function bite (ctx, name) {
   const { bot } = ctx
-  let target = null
-  let since2 = 0 // when we turned to it
-  let lastHit = 0
-  let seen = Date.now()
-  let checked = Date.now()
-  let apple = 0
-  const stop = () => {
-    for (const c of ['forward', 'jump', 'sneak']) bot.setControlState(c, false)
-  }
-  bot.pathfinder.setGoal(null)
+  await equip(ctx, name)
+  await meal(ctx).catch(rethrowAbort(ctx))
   const sword = weapon(ctx)
-  // with the cage up only what is inside counts, and no path leads through its walls
-  const spawnerAt = anchor.floored()
-  const caged = isCaged(ctx, spawnerAt)
-  const reachable = (p) => !caged || inCage(p, anchor)
-  const { canDig } = ctx.movements
-  if (caged) ctx.movements.canDig = false
-  let doused = 0
-  let killed = 0
+  if (sword) await bot.equip(sword, 'hand')
+  await guard(ctx)
+}
+
+// Badly hurt: eat whatever else is going on, the golden apple first.
+async function emergency (ctx) {
+  const { bot } = ctx
+  if (bot.health > URGENT) return false
+  // a second apple while the first still works is wasted
+  const apple = ctx.item('golden_apple') && Date.now() - (ctx.appleAt || 0) > 6000
+  // meal upon meal would leave no time to hit back
+  const meat = bot.food < 20 && Date.now() - (ctx.meatAt || 0) > 4000 && FOODS.find((n) => ctx.count(n))
+  const name = apple ? 'golden_apple' : meat
+  if (!name) return false
+  if (apple) ctx.appleAt = Date.now()
+  else ctx.meatAt = Date.now()
+  ctx.think('Badly hurt, eating right away')
+  await bite(ctx, name)
+  return true
+}
+
+// The wall of a post: two high, towards the spawner and on both sides of it. The back stays open.
+function postWalls (cell, spawner) {
+  const dx = spawner.x - cell.x
+  const dz = spawner.z - cell.z
+  const front = Math.abs(dx) >= Math.abs(dz) ? new Vec3(Math.sign(dx), 0, 0) : new Vec3(0, 0, Math.sign(dz))
+  const side = new Vec3(Math.abs(front.z), 0, Math.abs(front.x))
+  return [front, side, side.scaled(-1), front.plus(side), front.minus(side)]
+    .flatMap((d) => [cell.plus(d), cell.plus(d).plus(UP)])
+}
+
+// Somewhere to stand five to seven blocks off the spawner, where the least has to be built.
+function pickPost (ctx, spawner) {
+  const me = ctx.bot.entity.position
+  let best = null
+  let bestCost = Infinity
+  for (let dx = -7; dx <= 7; dx++) {
+    for (let dz = -7; dz <= 7; dz++) {
+      const range = Math.hypot(dx, dz)
+      if (range < 5 || range > 7) continue
+      for (const dy of [0, -1, 1]) {
+        const cell = spawner.offset(dx, dy, dz)
+        if (!solid(ctx, cell.offset(0, -1, 0)) || solid(ctx, cell) || solid(ctx, cell.plus(UP))) continue
+        const burns = [-1, 0, 1].some((y) => [-1, 0, 1].some((x) => [-1, 0, 1].some((z) => ctx.bot.blockAt(cell.offset(x, y, z))?.name === 'lava')))
+        if (burns) continue
+        const missing = postWalls(cell, spawner).filter((p) => !solid(ctx, p))
+        // a column with nothing under it takes an extra block, and may not take at all
+        const loose = missing.filter((p) => p.y === cell.y && !solid(ctx, p.offset(0, -1, 0)))
+        const cost = missing.length + loose.length * 3 + cell.distanceTo(me) / 4
+        if (cost < bestCost) {
+          best = cell
+          bestCost = cost
+        }
+      }
+    }
+  }
+  return best
+}
+
+const atPost = (ctx, post) => flatDistance(ctx.bot.entity.position, post.offset(0.5, 0, 0.5)) < 0.35 &&
+  Math.abs(ctx.bot.entity.position.y - post.y) < 0.6
+
+// Back behind the wall, and whatever of it is missing put up.
+async function toPost (ctx, post, spawner) {
+  const { bot } = ctx
+  if (!atPost(ctx, post)) {
+    shield(ctx, true)
+    await tryGoto(ctx, new ctx.goals.GoalBlock(post.x, post.y, post.z), { timeout: 8000 })
+    bot.pathfinder.setGoal(null)
+    if (flatDistance(bot.entity.position, post.offset(0.5, 0, 0.5)) > 1.5) return false
+    await center(ctx)
+  }
+  for (const cell of postWalls(post, spawner)) {
+    if (bot.health <= URGENT) break
+    if (solid(ctx, cell) || !filler(ctx)) continue
+    shield(ctx, false)
+    await plug(ctx, cell)
+    await guard(ctx)
+  }
+  return true
+}
+
+const lineClear = (ctx, from, to) => {
+  const d = to.minus(from)
+  const length = d.norm()
+  return length < 0.5 || !ctx.bot.world.raycast(from, d.scaled(1 / length), length, (block) => block.boundingBox === 'block')
+}
+
+// Which one to go out for: near the spawner, low enough to hit, watched by as few others as
+// may be, and best one that is not about to shoot. any: none of them is in a good spot, take one.
+function pickTarget (ctx, anchor, floor, any) {
+  const me = ctx.bot.entity.position
+  const all = blazes(ctx, 24)
+  const watchers = (t) => all.filter((e) => e !== t && lineClear(ctx, e.position.offset(0, 1.5, 0), t.position.offset(0, 1, 0))).length
+  return all.filter((e) => !ctx.blacklist.has(e.id) && flatDistance(e.position, anchor) < (any ? 14 : 9) &&
+    (any || (e.position.y - floor < 3.5 && e.position.y - floor > -2)))
+    .map((e) => ({ e, cost: watchers(e) * 2 + e.position.distanceTo(me) + (burning(ctx, e) ? 3 : 0) }))
+    .sort((a, b) => a.cost - b.cost)[0]?.e || null
+}
+
+const lyingRod = (ctx, anchor) => ctx.bot.nearestEntity((e) => e.name === 'item' && e.getDroppedItem?.()?.name === 'blaze_rod' && !ctx.blacklist.has(e.id) &&
+  flatDistance(e.position, anchor) < 16 && Math.abs(e.position.y - anchor.y) < 5)
+
+// A flame where we stand, or where the next step goes: punched out, that is quicker than around.
+async function stamp (ctx, toward) {
+  const { bot } = ctx
+  const me = bot.entity.position
+  const d = toward.minus(me)
+  const length = Math.hypot(d.x, d.z) || 1
+  const flame = [me, me.offset(d.x / length * 0.8, 0, d.z / length * 0.8)]
+    .map((p) => bot.blockAt(p.offset(0, 0.2, 0)))
+    .find((block) => /fire/.test(block?.name))
+  if (!flame) return false
+  shield(ctx, false)
+  await bot.dig(flame, 'ignore').catch(() => {})
+  shield(ctx, true)
+  return true
+}
+
+// Out for a blaze (or a rod on the floor), shield up, sword down on it. One after the other while
+// there is one close by and health lasts: the spawner adds them faster than single trips take them.
+async function sortie (ctx, target, anchor, enough) {
+  const { bot } = ctx
+  const stop = () => {
+    for (const c of ['forward', 'back', 'jump', 'sneak']) bot.setControlState(c, false)
+  }
+  const sword = weapon(ctx)
   const since = Date.now()
-  const died = (e) => { if (e.name === 'blaze' && e.position.distanceTo(anchor) < 14) killed++ }
+  let lastHit = 0
+  let gained = Date.now() // when we last got closer
+  let best = Infinity
+  let killed = 0
+  let dead = false
+  const died = (e) => {
+    if (e.name === 'blaze' && e.position.distanceTo(anchor) < 14) killed++
+    if (e.id === target?.id) dead = true
+  }
   bot.on('entityDead', died)
+  bot.pathfinder.setGoal(null)
   try {
-    while (!enough()) {
+    while (!enough() && Date.now() - since < 20000) {
       if (ctx.aborted) throw new ctx.Abort(ctx.aborted)
+      if (bot.health <= URGENT) {
+        stop()
+        await emergency(ctx)
+      }
       const me = bot.entity.position
-      const around = blazes(ctx, 16).filter((e) => visible(bot, e))
-      const volley = around.some((e) => burning(ctx, e) > CHARGE_SAFE) || fireball(ctx)
-      if (around.length) seen = Date.now()
-      else if (Date.now() - seen > 2000) {
-        // behind a wall or under the floor: go to them, a spawner makes no new ones while these sit there
-        const hidden = blazes(ctx, 24).filter((e) => reachable(e.position) && e.position.distanceTo(anchor) < 9 && Math.abs(e.position.y - anchor.y) < 7 && !ctx.blacklist.has(e.id))
-          .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me))[0]
-        if (!hidden) return
-        stop()
-        shield(ctx, true)
-        const p = hidden.position
-        const from = me.clone()
-        const digging = ctx.movements.canDig
-        ctx.movements.canDig = false
-        try {
-          await tryGoto(ctx, new ctx.goals.GoalNear(p.x, anchor.y, p.z, 2), { timeout: 4000 })
-        } finally {
-          ctx.movements.canDig = digging
+      const close = blazes(ctx, 6).filter((e) => reachTo(bot, e) < 3 && visible(bot, e))
+        .sort((a, b) => reachTo(bot, a) - reachTo(bot, b))[0]
+      // hurt: back behind the wall, but one that is at our throat gets finished first
+      if (bot.health <= BREAK_OFF && !close) return
+      // every blaze is timed, to know which one is about to shoot
+      const shooter = blazes(ctx, 24).filter((e) => burning(ctx, e) > VOLLEY && visible(bot, e))
+        .sort((a, b) => a.position.distanceTo(me) - b.position.distanceTo(me))[0]
+      let blaze = close || (target && !dead && bot.entities[target.id]) || null
+      // a rod close by comes first: the floor around here is full of fire
+      const near = lyingRod(ctx, anchor)
+      if (!close && near && near.position.distanceTo(me) < 6) blaze = null
+      if (!blaze) {
+        const rod = near
+        if (!rod) {
+          const next = bot.health > BREAK_OFF && pickTarget(ctx, anchor, anchor.y, false)
+          if (!next || next.id === target?.id || next.position.distanceTo(me) > 8) return
+          target = next
+          dead = false
+          best = Infinity
+          gained = Date.now()
+          continue
         }
-        bot.pathfinder.setGoal(null)
-        if (bot.entities[hidden.id] && bot.entity.position.distanceTo(from) < 1.5 && !visible(bot, hidden)) {
-          ctx.blacklist.add(hidden.id)
-          setTimeout(() => ctx.blacklist.delete(hidden.id), 30000)
+        if (await stamp(ctx, rod.position)) continue
+        const step = footing(ctx, rod.position)
+        if (!step) {
+          // round the wall to it
+          stop()
+          shield(ctx, true)
+          const p = rod.position.floored()
+          const there = await tryGoto(ctx, new ctx.goals.GoalNear(p.x, p.y, p.z, 0), { timeout: 4000 })
+          bot.pathfinder.setGoal(null)
+          if (!there) {
+            ctx.blacklist.add(rod.id)
+            setTimeout(() => ctx.blacklist.delete(rod.id), 4000)
+          }
+          continue
         }
-        seen = Date.now()
-        continue
-      }
-      if (bot.health < 8 && !ctx.item('golden_apple')) return
-      // (no quiet moment comes with several at once: then early, and whatever is flying)
-      if (ctx.item('golden_apple') && Date.now() - apple > 20000 && (around.length >= 4 || (bot.health < 12 && (!volley || bot.health < 10)))) {
-        apple = Date.now()
-        stop()
-        shield(ctx, false)
-        await eatNow('golden_apple')
-        continue
-      }
-      if (bot.health < 6) return
-      // healing needs a full stomach, and there is no time for it while being shot at
-      if (bot.food < 18 && !volley && !around.some((e) => e.position.distanceTo(me) < 7) && ctx.item('cooked_beef')) {
-        stop()
-        shield(ctx, false)
-        await eatNow('cooked_beef')
-        continue
-      }
-      // strayed from the spawner (a chase, a skeleton): back first, out here we only get shot at
-      if (me.distanceTo(anchor) > 7) {
-        stop()
+        await bot.lookAt(rod.position.offset(0, 1.2, 0), true)
         shield(ctx, true)
-        await tryGoto(ctx, new ctx.goals.GoalNear(anchor.x, anchor.y, anchor.z, 3), { timeout: 6000 })
-        bot.pathfinder.setGoal(null)
-        seen = Date.now()
-        continue
-      }
-      // the other reflexes (skeletons, something in the inventory) between the volleys only
-      if (!volley && Date.now() - checked > 4000) {
-        checked = Date.now()
-        stop()
-        await ctx.checkpoint()
-        continue
-      }
-      // fire goes out when no ball is on its way and there is nothing to hit this moment
-      if (!volley && Date.now() - doused > 500 && !around.some((e) => reachTo(bot, e) < 3)) {
-        doused = Date.now()
-        stop()
-        if (await douse(ctx)) continue
-      }
-      // stay with the one already hurt while it is about
-      const current = target !== null && bot.entities[target]
-      const near = (e) => reachTo(bot, e) + (e.id === target ? -2 : 0)
-      const blaze = around.filter((e) => (!ctx.blacklist.has(e.id) && reachable(e.position)) || reachTo(bot, e) < 3).sort((a, b) => near(a) - near(b))[0] || (current && current.position.distanceTo(me) < 6 ? current : null)
-      const lying = bot.nearestEntity((e) => e.name === 'item' && e.getDroppedItem?.()?.name === 'blaze_rod' &&
-        e.position.distanceTo(anchor) < 8 && Math.abs(e.position.y - me.y) < 3)
-      // a rod on the floor is worth more than another blaze that is not at our throat
-      if (lying && !volley && (!blaze || reachTo(bot, blaze) > 3) && footing(ctx, lying.position)) {
-        await bot.lookAt(lying.position.offset(0, 1.2, 0), true)
-        shield(ctx, true)
+        bot.setControlState('back', false)
         bot.setControlState('forward', true)
-        bot.setControlState('jump', footing(ctx, lying.position).jump)
+        bot.setControlState('jump', step.jump)
         await ctx.sleep(50)
         continue
       }
-      if (!blaze || blaze.position.distanceTo(anchor) > 14) {
-        // nothing to hit: pick up what fell, else wait at the spawner behind the shield
-        stop()
-        const goal = anchor
-        shield(ctx, true)
-        const step = goal.distanceTo(me) > 2.5 && footing(ctx, goal)
-        if (step) {
-          await bot.lookAt(goal.offset(0, 1.2, 0), true)
-          bot.setControlState('forward', true)
-          bot.setControlState('jump', step.jump)
-        }
-        await ctx.sleep(100)
-        continue
+      if (!close && flatDistance(me, anchor) > 14) return
+      if (await stamp(ctx, blaze.position)) continue
+      const reach = reachTo(bot, blaze)
+      if (reach < best - 0.5) {
+        best = reach
+        gained = Date.now()
       }
-      if (target !== blaze.id) since2 = Date.now()
-      target = blaze.id
-      // no hit for a while: something is in the way of walking up to this one
-      if (Date.now() - Math.max(lastHit, since2) > 3000 && reachTo(bot, blaze) >= 3) {
-        if (blaze.position.distanceTo(anchor) > 8) {
-          // too far out to walk up to: it comes to us or it stays
-          ctx.blacklist.add(blaze.id)
-          setTimeout(() => ctx.blacklist.delete(blaze.id), 8000)
-          since2 = Date.now()
-          continue
-        }
+      // our own wall, or anything else, in the way of walking straight at it: by the path then
+      if (reach >= 3 && (Date.now() - gained > 1500 || !footing(ctx, blaze.position))) {
         stop()
         shield(ctx, true)
         const p = blaze.position
         const there = await tryGoto(ctx, new ctx.goals.GoalNear(p.x, anchor.y, p.z, 2), { timeout: 3000 })
         bot.pathfinder.setGoal(null)
-        since2 = Date.now()
-        if (!there) {
+        gained = Date.now()
+        // no way there, or it hangs too high above us
+        if (!there || (reachTo(bot, blaze) >= 4 && flatDistance(blaze.position, bot.entity.position) < 3)) {
           ctx.blacklist.add(blaze.id)
-          setTimeout(() => ctx.blacklist.delete(blaze.id), 8000)
+          setTimeout(() => ctx.blacklist.delete(blaze.id), 10000)
+          return
         }
         continue
       }
-      const reach = reachTo(bot, blaze)
-      await bot.lookAt(blaze.position.offset(0, 0.9, 0), true)
-      const flat = Math.hypot(blaze.position.x - me.x, blaze.position.z - me.z)
-      // close in, without leaving the spawner or the floor
-      const step = flat > 1.6 && me.distanceTo(anchor) < 6 && footing(ctx, blaze.position)
-      bot.setControlState('forward', !!step)
-      // with several around one of them is always about to shoot: only a ball already on its way
-      // holds the sword back
-      const strike = reach < 3 && (!fireball(ctx) || reach < 1.5) && Date.now() - lastHit > 620
+      // their touch reaches two blocks: stay just outside it
+      const flat = flatDistance(blaze.position, me)
+      const ahead = flat > 2.6 && footing(ctx, blaze.position)
+      const astern = flat < 2.1 && footing(ctx, me.scaled(2).minus(blaze.position))
+      bot.setControlState('forward', !!ahead)
+      bot.setControlState('back', !!astern)
+      // the sword waits out a volley (not for long: with many around there is always one), and
+      // meanwhile the shield is turned to whoever fires it
+      const hold = shooter && reach >= 1.5 && Date.now() - lastHit < 1500
+      const strike = reach < 3 && !hold && Date.now() - lastHit > 620
+      const eyesOn = shooter && !strike && !ahead && !astern ? shooter : blaze
+      await bot.lookAt(eyesOn.position.offset(0, 0.9, 0), true)
       if (strike && bot.entity.onGround) {
         bot.setControlState('jump', true)
       } else if (strike && bot.entity.velocity.y < -0.08) {
         if (sword && bot.heldItem?.name !== sword.name) await bot.equip(sword, 'hand')
         shield(ctx, false)
         bot.attack(blaze)
+        shield(ctx, true) // straight up again: it blocks a quarter second later
         lastHit = Date.now()
         bot.setControlState('jump', false)
-        await ctx.sleep(50)
-      } else bot.setControlState('jump', !!step && step.jump)
+      } else bot.setControlState('jump', !!(ahead && ahead.jump))
       shield(ctx, true)
       await ctx.sleep(50)
     }
   } finally {
     bot.removeListener('entityDead', died)
-    ctx.movements.canDig = canDig
-    ctx.log.add('info', `Blaze fight: ${killed} killed in ${((Date.now() - since) / 1000).toFixed(0)}s, ${ctx.count('blaze_rod')} rods`)
+    ctx.log.add('info', `Blaze sortie: ${killed} killed in ${((Date.now() - since) / 1000).toFixed(0)}s, health ${bot.health.toFixed(0)}, ${ctx.count('blaze_rod')} rods`)
     stop()
     shield(ctx, false)
   }
 }
 
-// The cage around the spawner: walls three out, a low lid over it. Practically everything the
-// spawner makes then appears inside (up to two or so to each side, at floor height or one above),
-// cannot get away or hover out of reach, and nothing outside can shoot in.
-const CAGE = 3 // walls at this distance from the spawner, the lid this far above the floor
-function cageCells (spawner) {
-  const floor = []
-  const walls = []
-  const lid = []
-  for (let dx = -CAGE; dx <= CAGE; dx++) {
-    for (let dz = -CAGE; dz <= CAGE; dz++) {
-      const ring = Math.max(Math.abs(dx), Math.abs(dz))
-      floor.push(spawner.offset(dx, -1, dz))
-      if (ring === CAGE) for (let dy = 0; dy < CAGE; dy++) walls.push(spawner.offset(dx, dy, dz))
-      lid.push([ring, spawner.offset(dx, CAGE, dz)])
-    }
-  }
-  walls.sort((a, b) => a.y - b.y)
-  // outside in: each block of the lid has one next to it to be placed against
-  return [...floor, ...walls, ...lid.sort((a, b) => b[0] - a[0]).map(([, p]) => p)]
-}
-const cageGaps = (ctx, spawner) => cageCells(spawner).filter((p) => !solid(ctx, p) && !ctx.cageSkip?.has(`${p}`))
-// the cage counts while it stands, except when we are going out for the ones left outside
-const isCaged = (ctx, spawner) => !(ctx.sallyUntil > Date.now()) && ctx.bot.blockAt(spawner)?.name === 'spawner' &&
-  cageGaps(ctx, spawner).length < 8
-const inCage = (p, anchor) => Math.abs(p.x - anchor.x) < CAGE && Math.abs(p.z - anchor.z) < CAGE && p.y < anchor.y + CAGE
-
 // Punch out one fire within reach: a blaze's hit knocks us into it, and netherrack burns forever.
 async function douse (ctx) {
   const { bot, mcData } = ctx
   const eye = bot.entity.position.offset(0, 1.62, 0)
+  const skip = ctx.fireSkip || (ctx.fireSkip = new Set())
   const flame = bot.findBlocks({ matching: ['fire', 'soul_fire'].map((n) => mcData.blocksByName[n].id), maxDistance: 6, count: 20 })
-    .filter((p) => p.offset(0.5, 0.2, 0.5).distanceTo(eye) < 4.3 && !ctx.cageSkip?.has(`${p}`))
+    .filter((p) => p.offset(0.5, 0.2, 0.5).distanceTo(eye) < 3 && !skip.has(`${p}`))
     .sort((a, b) => a.distanceTo(eye) - b.distanceTo(eye))[0]
   if (!flame) return false
   shield(ctx, false)
   await bot.dig(bot.blockAt(flame), true).catch(() => {})
   await ctx.sleep(100)
-  if (/fire/.test(bot.blockAt(flame)?.name)) (ctx.cageSkip || (ctx.cageSkip = new Set())).add(`${flame}`)
+  if (/fire/.test(bot.blockAt(flame)?.name)) skip.add(`${flame}`)
   return true
 }
 
-// Returns false when something has to be dealt with first: a blaze at our throat, low health.
-async function buildCage (ctx, spawner) {
+// One round: to the post, wait there until fit and one of them is in a good spot, out for it.
+async function round (ctx, spawner, enough) {
   const { bot } = ctx
-  const skip = ctx.cageSkip || (ctx.cageSkip = new Set())
   const anchor = spawner.offset(0.5, 0, 0.5)
-  const inside = () => Math.abs(bot.entity.position.x - anchor.x) < 2.4 && Math.abs(bot.entity.position.z - anchor.z) < 2.4
+  if (!ctx.post?.spawner.equals(spawner)) {
+    const cell = pickPost(ctx, spawner)
+    ctx.post = { spawner: spawner.clone(), cell: cell || bot.entity.position.floored() }
+    ctx.log.add('info', cell ? `Blaze post at ${cell}` : 'No good post by the spawner, fighting from here')
+  }
+  const post = ctx.post.cell
+  await emergency(ctx)
+  if (!await toPost(ctx, post, spawner)) {
+    // no way back to it: another one next time, and cover where we are if that is needed
+    ctx.post = null
+    if (bot.health < BREAK_OFF) await shelter(ctx, bot.entity.position.floored())
+    return
+  }
   const since = Date.now()
-  let placed = 0
-  // false: give way to the fight
-  const safe = async () => {
-    for (;;) {
-      if (ctx.aborted) throw new ctx.Abort(ctx.aborted)
-      const around = blazes(ctx, 16).filter((e) => visible(bot, e))
-      if (bot.health < 12 || around.some((e) => reachTo(bot, e) < 3.5)) return false
-      if (!around.some((e) => burning(ctx, e) > CHARGE_SAFE) && !fireball(ctx)) return true
-      if (around[0]) await bot.lookAt(around[0].position.offset(0, 1, 0), true)
-      shield(ctx, true)
-      await ctx.sleep(150)
-    }
+  let told = null
+  const think = (text) => {
+    if (told !== text) ctx.think(told = text)
   }
-  const enter = async () => {
-    if (!inside()) await tryGoto(ctx, new ctx.goals.GoalNear(spawner.x, spawner.y, spawner.z, 2), { timeout: 15000 })
-    bot.pathfinder.setGoal(null)
-  }
-  try {
-    await enter()
-    // room to move and for them to appear in
-    const room = []
-    for (let dx = 1 - CAGE; dx < CAGE; dx++) {
-      for (let dz = 1 - CAGE; dz < CAGE; dz++) for (let dy = 0; dy < CAGE; dy++) room.push(spawner.offset(dx, dy, dz))
+  while (!enough() && Date.now() - since < 60000) {
+    await ctx.checkpoint() // the other reflexes, a meal between volleys
+    await emergency(ctx)
+    for (let foe = atThroat(bot); foe && weapon(ctx); foe = atThroat(bot)) {
+      await ctx.checkpoint()
+      await duel(ctx, foe, { lastHit: 0 })
     }
-    const eyeDistance = (p) => p.offset(0.5, 0.5, 0.5).distanceTo(bot.entity.position.offset(0, 1.62, 0))
-    const stuffed = () => room.filter((p) => {
-      const block = bot.blockAt(p)
-      return block?.boundingBox === 'block' && block.name !== 'spawner' && block.diggable && !skip.has(`${p}`) &&
-        !NEIGHBOURS.some((n) => bot.blockAt(p.plus(n))?.name === 'lava')
-    })
-    for (let left = stuffed(); left.length && Date.now() - since < 60000; left = stuffed()) {
-      if (!await safe()) return false
-      shield(ctx, false)
-      const next = left.sort((a, b) => eyeDistance(a) - eyeDistance(b))[0]
-      try {
-        if (eyeDistance(next) > 4.5) await goto(ctx, new ctx.goals.GoalNear(next.x, next.y, next.z, 3), { timeout: 8000 })
-        await dig(ctx, bot.blockAt(next))
-      } catch (err) {
-        rethrowAbort(ctx)(err)
-        skip.add(`${next}`)
+    // one that followed us in: hitting it is the only thing that stops it, however we are
+    const intruder = blazes(ctx, 6).find((e) => reachTo(bot, e) < 3.5 && visible(bot, e))
+    if (intruder) {
+      await sortie(ctx, intruder, anchor, enough)
+      return
+    }
+    if (!atPost(ctx, post) && !await toPost(ctx, post, spawner)) return
+    const quiet = lull(ctx)
+    const apple = ctx.item('golden_apple') && Date.now() - (ctx.appleAt || 0) > 20000
+    const meat = FOODS.find((n) => ctx.count(n))
+    if (quiet && apple && (bot.health < BREAK_OFF || (!meat && bot.food < 18 && bot.health < READY))) {
+      ctx.appleAt = Date.now()
+      await bite(ctx, 'golden_apple')
+      continue
+    }
+    // health comes back on a full stomach only
+    if (quiet && meat && bot.food < (bot.health < 20 ? 18 : 15)) {
+      await bite(ctx, meat)
+      continue
+    }
+    if (await stamp(ctx, anchor) || await douse(ctx)) continue
+    const heals = (bot.food >= 18 || meat) || ctx.item('golden_apple')
+    const fit = bot.health >= READY || (!heals && bot.health > URGENT)
+    if (fit) {
+      const rod = lyingRod(ctx, anchor)
+      const waited = Date.now() - since > 5000
+      // none by the spawner for a while: one that has wandered off will do
+      const target = pickTarget(ctx, anchor, post.y, false) || (waited ? pickTarget(ctx, anchor, post.y, true) : null)
+      if (target || rod) {
+        think('Going out for a blaze')
+        await sortie(ctx, target, anchor, enough)
+        return
       }
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      for (const cell of cageGaps(ctx, spawner)) {
-        if (Date.now() - since > 100000) break
-        if (!await safe()) return false
-        const material = ctx.item(['cobblestone', 'cobbled_deepslate', 'netherrack', 'nether_bricks', 'blackstone', 'basalt', 'dirt'])
-        if (!material) return true
-        if (solid(ctx, cell)) continue
-        // nothing goes where a body is
-        if (Object.values(bot.entities).some((e) => e !== bot.entity && e.type !== 'object' && e.name !== 'item' &&
-          Math.abs(e.position.x - cell.x - 0.5) < 0.9 && Math.abs(e.position.z - cell.z - 0.5) < 0.9 &&
-          e.position.y < cell.y + 1 && e.position.y + (e.height || 1.8) > cell.y)) continue
-        shield(ctx, false)
-        try {
-          if (!inside()) await enter()
-          // from inside, a step towards it if it is too far
-          if (eyeDistance(cell) > 4.3) {
-            const step = (v) => Math.max(-2, Math.min(2, v))
-            await tryGoto(ctx, new ctx.goals.GoalNear(spawner.x + step(cell.x - spawner.x), spawner.y, spawner.z + step(cell.z - spawner.z), 1), { timeout: 5000 })
-            bot.pathfinder.setGoal(null)
-          }
-          await placeAt(ctx, material.name, cell)
-          placed++
-        } catch (err) {
-          rethrowAbort(ctx)(err)
-        }
-      }
-      await douse(ctx)
-    }
-    // what three goes could not fill stays open: not worth more time
-    for (const cell of cageGaps(ctx, spawner)) skip.add(`${cell}`)
-    while (Date.now() - since < 110000 && await safe() && await douse(ctx));
-    await enter()
-    return true
-  } finally {
-    shield(ctx, false)
-    ctx.log.add('info', `Blaze cage: ${placed} blocks in ${((Date.now() - since) / 1000).toFixed(0)}s, ${cageGaps(ctx, spawner).length} gaps left`)
+      think('Waiting behind cover for a blaze')
+    } else if (bot.health > BREAK_OFF && lyingRod(ctx, anchor)) {
+      think('Going out for a rod')
+      await sortie(ctx, null, anchor, enough)
+      return
+    } else think('Behind cover, healing')
+    await guard(ctx)
+    await ctx.sleep(250)
   }
 }
 
@@ -2121,59 +2160,19 @@ async function blazeRods (ctx, enterNether) {
   let spawner = null
   let looked = 0
   let quiet = bot.entity.position.floored()
-  // eating takes the shield down: not while any blaze can see the bot
+  // eating takes the shield down: not while any blaze can see the bot, unless it is badly hurt
   const { consume } = bot
-  bot.consume = (...args) => exposed(ctx) ? Promise.reject(new Error('Blazes in sight')) : consume.apply(bot, args)
-  // during the fight itself, between two volleys
-  const eatNow = async (name) => {
-    await equip(ctx, name)
-    await consume.call(bot).catch(() => {})
-    const sword = weapon(ctx)
-    if (sword) await bot.equip(sword, 'hand')
-  }
+  bot.consume = () => meal(ctx)
+  ctx.post = null
+  const unwatch = watchFight(ctx, { postCell: () => ctx.post?.cell, spawner: () => spawner?.position })
   const rods = () => ctx.count('blaze_rod') + Math.floor((ctx.count('blaze_powder') + ctx.count('ender_eye')) / 2)
+  const enough = () => rods() >= BLAZE_RODS
   try {
-    while (rods() < BLAZE_RODS) {
-      shield(ctx, false) // no eating with the shield up
+    while (!enough()) {
+      if (!exposed(ctx)) shield(ctx, false) // meal() lowers it itself, between volleys
       await ctx.checkpoint()
       if (Date.now() > deadline) throw new Error('Timed out fighting blazes')
-      // a real emergency only: retreats cost far more time than they are worth
-      if (bot.health < (ctx.item('golden_apple') ? 8 : 10) || (bot.food <= 6 && foodCount(ctx) && exposed(ctx))) {
-        await shelter(ctx, quiet)
-        continue
-      }
       if (!nearestBlaze(ctx, 20)) quiet = bot.entity.position.floored()
-      if (spawner && spawner.position.distanceTo(bot.entity.position) < 10 && bot.health >= 12 && !(ctx.sallyUntil > Date.now()) && cageGaps(ctx, spawner.position).length) {
-        const centre = spawner.position.offset(0.5, 0, 0.5)
-        const there = (e) => e.position.distanceTo(centre) < 8 && visible(bot, e)
-        // first the ones already there, then the cage; later only what gets in the way of building
-        const arriving = ctx.cageAt !== `${spawner.position}` && blazes(ctx, 16).some(there)
-        const close = blazes(ctx, 6).some((e) => visible(bot, e) && reachTo(bot, e) < 3.5)
-        if (arriving || close) {
-          ctx.think(`Attacking the blazes (${ctx.count('blaze_rod')}/${BLAZE_RODS} rods)`)
-          await assault(ctx, centre, () => rods() >= BLAZE_RODS ||
-            !blazes(ctx, 16).some((e) => arriving ? there(e) : reachTo(bot, e) < 4 && visible(bot, e)), eatNow)
-          if (arriving) ctx.cageAt = `${spawner.position}`
-          continue
-        }
-        ctx.cageAt = `${spawner.position}`
-        ctx.think('Building a cage around the spawner')
-        await onFoot(ctx, () => buildCage(ctx, spawner.position))
-        continue
-      }
-      const anchor = spawner ? spawner.position.offset(0.5, 0, 0.5) : bot.entity.position.clone()
-      const blaze = bot.nearestEntity((e) => e.name === 'blaze' && !ctx.blacklist.has(e.id) && e.position.distanceTo(anchor) < 12 &&
-        Math.abs(e.position.y - anchor.y) < 7 && (!spawner || !isCaged(ctx, spawner.position) || inCage(e.position, anchor)))
-      if (blaze) ctx.idleSince = null
-      if (blaze && anchor.distanceTo(bot.entity.position) < 12) {
-        ctx.think(`Attacking the blazes (${ctx.count('blaze_rod')}/${BLAZE_RODS} rods)`)
-        await assault(ctx, anchor, () => rods() >= BLAZE_RODS, eatNow)
-        if (bot.health >= RETREAT || ctx.item('golden_apple')) {
-          shield(ctx, true)
-          await onFoot(ctx, () => pickup(ctx, 6))
-        }
-        continue
-      }
       const saved = ctx.memory.get('blazeSpawner')
       if (saved && bot.blockAt(new Vec3(...saved)) && bot.blockAt(new Vec3(...saved)).name !== 'spawner') ctx.memory.set('blazeSpawner', null)
       if (spawner && bot.blockAt(spawner.position) && bot.blockAt(spawner.position).name !== 'spawner') spawner = null
@@ -2182,23 +2181,35 @@ async function blazeRods (ctx, enterNether) {
         looked = Date.now()
         if (spawner) ctx.memory.set('blazeSpawner', [spawner.position.x, spawner.position.y, spawner.position.z])
       }
+      if (spawner && spawner.position.distanceTo(bot.entity.position) < 14) {
+        await onFoot(ctx, async () => {
+          const { canDig } = ctx.movements
+          ctx.movements.canDig = false
+          try {
+            await round(ctx, spawner.position, enough)
+          } finally {
+            ctx.movements.canDig = canDig
+          }
+        })
+        continue
+      }
+      // away from the spawner: cover when badly hurt, and whatever stands in the way gets hit
+      await emergency(ctx)
+      if (bot.health < (ctx.item('golden_apple') ? URGENT : 10)) {
+        await shelter(ctx, quiet)
+        continue
+      }
+      const blaze = bot.nearestEntity((e) => e.name === 'blaze' && !ctx.blacklist.has(e.id) && e.position.distanceTo(bot.entity.position) < 8 && visible(bot, e))
+      if (blaze) {
+        ctx.think('Attacking a blaze on the way')
+        await sortie(ctx, blaze, bot.entity.position.clone(), enough)
+        continue
+      }
       if (spawner) {
-        ctx.think('Waiting at the blaze spawner')
-        // nothing inside for long while some sit outside: they hold the spawner up, so get them
-        if (!nearestBlaze(ctx, 10)) ctx.idleSince = null
-        else if (!ctx.idleSince) ctx.idleSince = Date.now()
-        else if (Date.now() - ctx.idleSince > 15000) {
-          ctx.sallyUntil = Date.now() + 20000
-          ctx.idleSince = null
-          continue
-        }
-        if (spawner.position.distanceTo(bot.entity.position) > 7) {
-          // one block at a time, no running along open walkways under fire
-          await march(ctx, spawner.position, { y: spawner.position.y, range: 4, timeout: 60000 })
-          if (spawner.position.distanceTo(bot.entity.position) > 7) await near(ctx, spawner.position, 5, { timeout: 60000 }).catch(rethrowAbort(ctx))
-        }
-        await guard(ctx)
-        await ctx.sleep(500)
+        ctx.think('Going to the blaze spawner')
+        // one block at a time, no running along open walkways under fire
+        await march(ctx, spawner.position, { y: spawner.position.y, range: 10, timeout: 60000 })
+        if (spawner.position.distanceTo(bot.entity.position) >= 14) await near(ctx, spawner.position, 7, { timeout: 60000 }).catch(rethrowAbort(ctx))
       } else {
         const bricks = bot.findBlocks({ matching: mcData.blocksByName.nether_bricks.id, maxDistance: 80, count: 2000 })
           .filter((p) => bot.blockAt(p.offset(0, 1, 0))?.boundingBox === 'empty' && bot.blockAt(p.offset(0, 2, 0))?.boundingBox === 'empty')
@@ -2208,6 +2219,7 @@ async function blazeRods (ctx, enterNether) {
       }
     }
   } finally {
+    unwatch()
     bot.consume = consume
     HOSTILE.add('blaze')
     shield(ctx, false)
@@ -2272,10 +2284,6 @@ async function roamTo (ctx, goal, done, timeout = 3 * 60000) {
   }
 }
 
-// a ghast that may shoot, or its fireball already on the way
-const underFire = (bot) => Object.values(bot.entities).some((e) => (e.name === 'ghast' || e.name === 'fireball') &&
-  e.position.distanceTo(bot.entity.position) < 64)
-
 async function roam (ctx, goal, done, timeout) {
   const { bot } = ctx
   const deadline = Date.now() + timeout
@@ -2291,21 +2299,24 @@ async function roam (ctx, goal, done, timeout) {
     const z = from.z + (goal.z - from.z) * hop
     let since = Date.now()
     const report = (how) => ctx.log.add('info', `Nether walk: ${how} ${flatTo(bot.entity.position, from).toFixed(0)} blocks in ${((Date.now() - since) / 1000).toFixed(0)}s`)
-    // a ghast's fireball throws us off a ledge unless we walk braced, which only our own steps do
+    // Ghasts are no reason to leave the path: their fireballs are hit back on the way (watchFireballs).
     if (walled > 0) walled--
-    else if (!underFire(bot)) {
-      // A ghast turning up on the way ends the leg too: the rest is walked braced. So does not
-      // getting anywhere for a while. A leg that is merely long runs on: cut off after a fixed
-      // time, it was followed by two hops of our own steps, at a quarter of the speed. Ground
-      // covered counts, not ground gained: the way round a lake of lava starts off sideways.
+    else {
+      // Not getting anywhere for a while ends a leg. One that is merely long runs on: cut off
+      // after a fixed time, it was followed by two hops of our own steps, at a quarter of the
+      // speed. Ground covered counts, not ground gained: the way round a lake of lava starts off
+      // sideways.
       let anchor = from
       let moved = Date.now()
       const watch = setInterval(() => {
-        if (bot.entity.position.distanceTo(anchor) > 4) {
+        // laying a bridge is not being stuck
+        if (bot.entity.position.distanceTo(anchor) > 4 || bot.pathfinder.isBuilding()) {
           anchor = bot.entity.position.clone()
           moved = Date.now()
         }
-        if (underFire(bot) || Date.now() - moved > 9000) bot.pathfinder.setGoal(null)
+        if (Date.now() - moved <= 9000) return
+        if (bot.pathfinder.goal) bot.pathfinder.report?.('nether walk gave up', 'no ground covered for 9 s')
+        bot.pathfinder.setGoal(null)
       }, 200)
       let arrived
       try {
@@ -2313,7 +2324,7 @@ async function roam (ctx, goal, done, timeout) {
       } finally {
         clearInterval(watch)
       }
-      report(arrived ? 'path' : underFire(bot) ? 'ghast, leaving the path after' : 'path gave up')
+      report(arrived ? 'path' : 'path gave up')
       // one that got a fair way is worth asking again
       if (!arrived && flatTo(bot.entity.position, from) < 16) walled = 2
     }
@@ -2806,39 +2817,20 @@ const offPortal = (stage) => async (ctx, ...args) => {
   }
 }
 
-// A ghast's fireball can be sent back, whatever we are busy with.
-function watchFireballs (ctx) {
-  const { bot } = ctx
-  const far = new Map() // how far each was on the last tick: only those coming matter
-  const tick = () => {
-    if (!bot.entity || ctx.dimension() !== 'nether') return
-    const eye = bot.entity.position.offset(0, 1.6, 0)
-    for (const ball of Object.values(bot.entities)) {
-      if (ball.name !== 'fireball') continue
-      const distance = ball.position.distanceTo(eye)
-      const coming = distance < (far.get(ball.id) ?? Infinity)
-      far.set(ball.id, distance)
-      if (!coming || distance > 8) continue
-      const ghast = bot.nearestEntity((e) => e.name === 'ghast')
-      bot.lookAt(ghast ? ghast.position.offset(0, 2, 0) : ball.position, true)
-      if (distance < 4.5) {
-        bot.deactivateItem()
-        bot.attack(ball)
-      }
-    }
-  }
-  bot.on('physicsTick', tick)
-  return () => bot.removeListener('physicsTick', tick)
-}
-
 // for every stage that goes to or through the nether (lava is the business of hazards.js)
 const batting = (stage) => async (ctx, ...args) => {
-  const stop = watchFireballs(ctx)
+  if (ctx.watching) return stage(ctx, ...args)
+  ctx.watching = true
+  const stop = watchFireballs(ctx.bot)
   try {
     return await stage(ctx, ...args)
   } finally {
+    ctx.watching = false
     stop()
   }
 }
 
-module.exports = { march, findFortress, castPortal: batting(castPortal), obsidian, buildPortal, toNether: batting(toNether), toOverworld: batting(toOverworld), blazeRods: batting(offPortal(blazeRods)), pearls: batting(offPortal(pearls)), barter: batting(offPortal(barter)), usePortal, NEIGHBOURS }
+// A walk or bridge of its own, so it bats fireballs also when no batted stage called it.
+const march = batting(marching)
+
+module.exports = { march, roamTo: batting(roamTo), travel: batting(travel), findFortress, castPortal: batting(castPortal), obsidian, buildPortal, toNether: batting(toNether), toOverworld: batting(toOverworld), blazeRods: batting(offPortal(blazeRods)), pearls: batting(offPortal(pearls)), barter: batting(offPortal(barter)), usePortal, NEIGHBOURS, blazeFight: { pickPost, postWalls, pickTarget, emergency, meal, sortie, round } }

@@ -51,7 +51,7 @@ const fusing = (e) => e.name === 'creeper' && (e.metadata?.[16] === 1 || e.metad
 function dangerRange (ctx, e) {
   if (e.name === 'creeper') return 8
   if (ARCHERS.has(e.name)) return 16
-  return 7
+  return 8 // as far out as the night watch looks, see survival.js
 }
 
 // Hostile mobs that can get at the bot, the most urgent first.
@@ -141,6 +141,11 @@ function crowded (bot) {
 function meals (bot) {
   const consume = bot.consume
   bot.consume = async (...args) => {
+    // eating takes the shield down, golden apple or not (the blaze fight has its own meals)
+    // badly hurt it eats come what may: dying mid-meal is no worse than dying without one
+    if (bot.health <= 8) return consume.apply(bot, args)
+    if (Object.values(bot.entities).some((e) => e.name === 'blaze' && e.position.distanceTo(bot.entity.position) < 24 &&
+      visible(bot, e))) throw new Error('Not eating in sight of a blaze')
     if (/golden_apple/.test(bot.heldItem?.name)) return consume.apply(bot, args)
     if (crowded(bot)) throw new Error('Not eating with an enemy at hand')
     let watch

@@ -50,6 +50,12 @@ function landing (bot, cell, [dx, dz]) {
         for (const y of [-1, 0, 1]) if (HARMFUL.test(bot.blockAt(p.offset(x, y, z), false)?.name)) return null
       }
     }
+    // lava behind a thin floor or a step away: one hole or one missed step, and it is over
+    for (let x = -3; x <= 3; x++) {
+      for (let z = -3; z <= 3; z++) {
+        for (let y = -3; y <= 1; y++) if (bot.blockAt(p.offset(x, y, z), false)?.name === 'lava') return null
+      }
+    }
     return { to: p, height }
   }
   return null
@@ -113,6 +119,8 @@ async function jump (ctx, drop) {
   const refuse = () => { ctx.noDropUntil = Date.now() + 30000 }
   bot.pathfinder.setGoal(null)
   bot.clearControlStates()
+  // not a landing to jump for: the next plan must not offer it again
+  if (!landing(bot, drop.cell, drop.side)) ctx.blacklist.add(`drop${drop.cell}${drop.side}`)
   if (!ready()) return refuse()
   await bot.equip(bot.inventory.items().find((i) => i.name === 'water_bucket'), 'hand') // into the hotbar
   const { center } = require('./shelter') // shelter depends on the walking, which depends on this file
@@ -120,7 +128,12 @@ async function jump (ctx, drop) {
   if (!await until(ctx, () => bot.entity.onGround, 1000) || !ready()) return refuse()
   const health = bot.health
   ctx.think(`Dropping ${drop.height} blocks with the water bucket`)
-  await ctx.mlg.leap(drop.side)
+  ctx.dropping = true // the fall log says this one was meant
+  try {
+    await ctx.mlg.leap(drop.side)
+  } finally {
+    ctx.dropping = false
+  }
   if (!hasBucket(bot) && bot.health > 0) await scoop(ctx)
   const down = bot.entity.position.y < drop.cell.y - drop.height + 1.5
   if (down && hasBucket(bot) && bot.health >= health - 1) return

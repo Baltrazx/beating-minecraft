@@ -12,6 +12,7 @@ const { Movements } = require('./movements')
 const scaffolding = require('./scaffolding')
 const { straight } = require('./walk')
 const { Executor, center } = require('./executor')
+const { createRecorder } = require('./record')
 
 // PATHFINDER_LOG=1: every replan, failure and hurt on the way goes to the console
 const note = process.env.PATHFINDER_LOG ? (bot, text) => console.log(`PATH ${text} at ${bot.entity?.position} ${String(bot.game?.dimension).replace('minecraft:', '')}`) : () => {}
@@ -39,7 +40,7 @@ function plugin (bot) {
 
   function startWorker () {
     if (worker) return
-    worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { version: bot.version, current: current.buffer } })
+    worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { version: bot.version, current: current.buffer, mods: bot.mods?.folder } })
     worker.unref()
     worker.on('message', ({ id, result }) => received(id, result))
     worker.on('error', (err) => {
@@ -85,6 +86,66 @@ function plugin (bot) {
     done: () => pathDone()
   }
   const executor = new Executor(bot, host)
+
+  // --- what goes wrong is kept for later (record.js) ---
+
+  const recorder = createRecorder(grid, { version: bot.version })
+  let setOff = null // where the walk towards this goal started
+  let walkedAt = 0 // when last on the way anywhere
+  let fell = { top: null, height: 0, at: 0 }
+
+  function record (kind, detail) {
+    if (!bot.entity || !recorder.dir) return null
+    const p = bot.entity.position
+    const step = executor.path[executor.index]
+    const near = Object.values(bot.entities ?? {}).filter((e) => (e.type === 'hostile' || e.name === 'fireball') && e.position.distanceTo(p) < 64)
+    return recorder.capture({
+      kind,
+      detail,
+      dimension: String(bot.game.dimension).replace('minecraft:', ''),
+      at: [p.x, p.y, p.z],
+      from: setOff,
+      goal: goal?.data?.() ?? null,
+      rules: cachedRules?.rules,
+      path: executor.path.slice(Math.max(0, executor.index - 6), executor.index + 24).map((s) => [s.x, s.y, s.z, s.h, s.move]),
+      extra: {
+        step: step ? executor.index - Math.max(0, executor.index - 6) : null,
+        health: bot.health,
+        air: bot.oxygenLevel,
+        onGround: bot.entity.onGround,
+        inWater: bot.entity.isInWater,
+        inLava: bot.entity.isInLava,
+        controls: Object.keys(bot.controlState ?? {}).filter((k) => bot.controlState[k]),
+        near: near.slice(0, 8).map((e) => [e.name, +e.position.x.toFixed(1), +e.position.y.toFixed(1), +e.position.z.toFixed(1)])
+      }
+    })
+  }
+
+  // where the fall began that is over now, for the health that goes with it
+  function watchFall () {
+    const { position: p, onGround, isInWater } = bot.entity
+    if (goal) walkedAt = Date.now()
+    if (onGround || isInWater) {
+      if (fell.top !== null && fell.top - p.y > 1) fell = { top: null, height: fell.top - p.y, at: Date.now() }
+      else fell.top = null
+      recorder.note(p, onGround)
+    } else fell.top = Math.max(fell.top ?? p.y, p.y)
+  }
+
+  // health lost on the way: kept if the walking is to blame
+  function hurtBy (lost, health) {
+    if (!bot.entity || Date.now() - walkedAt > 3000) return
+    const p = bot.entity.position
+    const at = (dy) => bot.blockAt(p.offset(0, dy, 0), false)?.name ?? ''
+    const fall = fell.top !== null ? fell.top - p.y : Date.now() - fell.at < 1500 ? fell.height : 0
+    const cause = bot.entity.isInLava || /lava/.test(at(0)) ? 'lava'
+      : fall > 3 ? 'fall'
+        : bot.oxygenLevel <= 0 && /water|seagrass|kelp/.test(at(1.6)) ? 'drown'
+          : /fire|magma/.test(at(0) + at(-0.2)) ? 'fire'
+            : null
+    if (health <= 0) record(`death${cause ? ` ${cause}` : ''}`, `died on the way${cause ? ` (${cause})` : ''}`)
+    else if (cause) record(cause, `lost ${lost.toFixed(1)} health${cause === 'fall' ? `, fell ${fall.toFixed(1)}` : ''}`)
+  }
 
   // --- what the search is told ---
 
@@ -211,6 +272,7 @@ function plugin (bot) {
     grid.ensure(start.x, start.z)
     refreshRules()
     const data = goal.data()
+    if (!setOff) setOff = [start.x, start.y, start.z]
     const id = ++sequence
     pending = { id, kind, at: Date.now() }
     planned = Date.now()
@@ -344,6 +406,7 @@ function plugin (bot) {
     executor.stats.replans++
     bot.emit('path_reset', reason)
     const at = step ?? executor.path[executor.index]
+    if (step || reason === 'off the path' || reason === 'fell further than planned') record(reason.split(':')[0], reason)
     note(bot, `replan: ${reason} ${at ? JSON.stringify(at) : ''}${process.env.PATHFINDER_LOG && reason === 'stuck' ? ` sneak ${bot.controlState.sneak} ground ${bot.entity.onGround} around ${around()}` : ''}`)
     // stuck: that way is not to be had, whatever the map says
     if (step) {
@@ -425,6 +488,7 @@ function plugin (bot) {
     planned = 0
     fails = 0
     failedAt = null
+    setOff = null
     if (before || next) stopMoving()
     bot.emit('goal_updated', next, isDynamic)
   }
@@ -443,6 +507,7 @@ function plugin (bot) {
 
   function fail (message, result) {
     note(bot, `failed: ${message}`)
+    record(/Took to long/.test(message) ? 'timeout' : 'no path', message)
     if (process.env.PATHFINDER_LOG) console.log(`PATH goal ${JSON.stringify(goal?.data?.())} around ${around()}`)
     const error = Object.assign(new Error(message), { name: /Took to long/.test(message) ? 'Timeout' : 'NoPath', result })
     goal = null
@@ -550,13 +615,15 @@ function plugin (bot) {
   // no other bounding box than air, so it is told by its kind.
   function changed (before, block) {
     if (!block?.position) return
-    // in lava the way out is walked on with: stopping to think about the flow around is burning
-    if (burning()) return
     const table = blocks()
     const flags = table.flags(block.stateId)
     const was = before ? table.flags(before.stateId) : 0
+    const lava = flags & F.LAVA && !(was & F.LAVA)
+    // in lava the way out is walked on with: stopping to think about the flow around is burning.
+    // Asked only when it matters: updates come by the hundred thousand.
+    if ((!goal && !lava) || burning()) return
     // remembered whether or not there is a goal: the next walk starts beside it
-    if (flags & F.LAVA && !(was & F.LAVA)) fresh.set(`${block.position.x},${block.position.y},${block.position.z}`, { ...block.position, at: Date.now() })
+    if (lava) fresh.set(`${block.position.x},${block.position.y},${block.position.z}`, { ...block.position, at: Date.now() })
     if (!goal) return
     const hazard = !!(flags & (F.LAVA | F.HARM | F.HOT)) && !(was & (F.LAVA | F.HARM | F.HOT))
     if (!hazard && (executor.busy || before?.boundingBox === block.boundingBox)) return
@@ -644,6 +711,8 @@ function plugin (bot) {
     metrics,
     executor,
     grid,
+    // for those who see a walk go wrong from outside: keeps it for later (record.js)
+    report: (kind, detail) => record(kind, detail),
     // for the viewer: what is still ahead, as points in the middle of the blocks, starting at the bot.
     // Steps already walked, or skipped by walking straight to a later one, are not part of it.
     route () {
@@ -698,12 +767,14 @@ function plugin (bot) {
   let health = 20
   bot.on('health', () => {
     if (bot.health < health && goal) note(bot, `hurt ${(health - bot.health).toFixed(1)}, step ${JSON.stringify(executor.path[executor.index] ?? null)}`)
+    if (bot.health < health) hurtBy(health - bot.health, bot.health)
     health = bot.health
   })
 
   // whatever goes wrong in here must fail the walk, not take the bot's process with it
   bot.on('physicsTick', () => {
     try {
+      if (bot.entity) watchFall()
       tick()
     } catch (err) {
       console.error(`pathfinder: ${err.stack}`)

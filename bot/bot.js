@@ -3,6 +3,8 @@ const EventEmitter = require('events')
 const { pathfinder } = require('mineflayer-pathfinder')
 const ownPath = require('../pathfinder')
 const config = require('./config')
+const mods = require('../mods')
+mods.install(config.version, { folder: config.mods }) // before anything below reads the game's data
 const log = require('./brain/log')
 const planner = require('./brain/planner')
 const memory = require('./brain/memory')
@@ -71,6 +73,7 @@ function start () {
   // library, pathfinder, viewer and skills listen to the same few events: more than Node's ten,
   // but a fixed number, not a leak (counted over several lives, 2026-12-27)
   bot.setMaxListeners(40)
+  if (mods.installed) mods.attach(bot)
   bot.once('inject_allowed', () => bot._client.setMaxListeners(40))
   bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
   bot.loadPlugin(require('./skills/sight'))
@@ -142,7 +145,9 @@ function start () {
       falling = true
       const at = ground.pos.floored()
       const below = [1, 2, 3, 4].map((n) => bot.blockAt(entity.position.offset(0, -n, 0))?.name)
-      log.warn(`Fall: last on the ground at ${at} (goal ${ground.goal}, keys ${ground.keys.join('+') || 'none'}), now ${entity.position.floored()}, below ${below.join('/')}`)
+      // a water-bucket drop walks off the edge on purpose, without a pathfinder goal (drops.js)
+      if (session.ctx?.dropping) log.add('info', `Planned water drop from ${at}`)
+      else log.warn(`Fall: last on the ground at ${at} (goal ${ground.goal}, keys ${ground.keys.join('+') || 'none'}), now ${entity.position.floored()}, below ${below.join('/')}`)
     }
   })
   bot.on('death', () => {

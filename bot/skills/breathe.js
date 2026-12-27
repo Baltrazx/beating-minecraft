@@ -36,6 +36,7 @@ function clearTicks (bot, pos, tool) {
   const block = bot.blockAt(pos)
   if (!block) return Infinity
   if (block.boundingBox === 'empty') return block.name === 'lava' || block.name === 'fire' ? Infinity : 0
+  if (block.name.endsWith('_door')) return 0 // an air pocket of our own, not to be dug away
   if (!block.diggable || DIRS.some((d) => bot.blockAt(pos.plus(d))?.name === 'lava')) return Infinity
   const floor = [1, 2, 3].some((n) => solid(bot.blockAt(pos.offset(0, -n, 0))))
   return Math.ceil(block.digTime(tool(block)?.type ?? null, false, true, !floor, [], bot.entity.effects) / 50)
@@ -59,7 +60,7 @@ function planToAir (bot) {
       const above = bot.blockAt(node.pos.offset(0, 1, 0))
       // (with something to stand or swim on: out of the floor into a cave is a fall to death)
       const below = bot.blockAt(node.pos.offset(0, -1, 0))
-      if (above && (above.name === 'air' || above.name === 'cave_air') && (solid(below) || wet(below) || wet(bot.blockAt(node.pos)))) {
+      if (above && (above.name === 'air' || above.name === 'cave_air' || above.name.endsWith('_door')) && (solid(below) || wet(below) || wet(bot.blockAt(node.pos)))) {
         const path = []
         for (let n = node; n.from; n = n.from) path.unshift(n.pos)
         return { path, cost }
@@ -92,6 +93,53 @@ function planToAir (bot) {
   return null
 }
 
+// A door set under water holds it out of the two cells it stands in: air to be had on the sea
+// floor, far from any surface.
+const door = (bot) => bot.inventory.items().find((i) => i.name.endsWith('_door'))
+
+// the floor under the bot, with water enough over it for a door
+function doorSpot (bot) {
+  const me = bot.entity.position.offset(0, 0.2, 0).floored()
+  for (let y = 0; y <= 3; y++) {
+    const floor = bot.blockAt(me.offset(0, -y - 1, 0))
+    if (!floor) return null
+    if (!solid(floor)) continue
+    const open = [1, 2].every((dy) => bot.blockAt(floor.position.offset(0, dy, 0))?.name === 'water')
+    return open && floor.shapes.some((shape) => shape[4] === 1) ? floor : null
+  }
+  return null
+}
+
+async function pocket (bot) {
+  const item = door(bot)
+  const floor = item && doorSpot(bot)
+  if (!floor) return false
+  await bot.equip(item, 'hand')
+  // The panel goes to the side of the cell one looks from, and nothing is placed into one's own
+  // body: stand a little past the middle, down on the floor.
+  const spot = floor.position.offset(0.65, 1, 0.5)
+  for (let i = 0; i < 60; i++) {
+    const me = bot.entity.position
+    const off = Math.hypot(spot.x - me.x, spot.z - me.z)
+    if (off < 0.08 && bot.entity.onGround) break
+    bot.look(Math.atan2(me.x - spot.x, me.z - spot.z), 0, true)
+    bot.setControlState('forward', off > 0.08)
+    bot.setControlState('sneak', true)
+    bot.setControlState('jump', false)
+    bot.setControlState('sprint', false)
+    await bot.waitForTicks(1)
+  }
+  bot.setControlState('forward', false)
+  await bot.look(-Math.PI / 2, -1.45, true) // east, down at the floor
+  await bot.waitForTicks(2)
+  await bot._genericPlace(floor, new Vec3(0, 1, 0), { forceLook: 'ignore', swingArm: 'right' }).catch(() => {})
+  for (let i = 0; i < 10; i++) {
+    if (bot.blockAt(floor.position.offset(0, 2, 0))?.name.endsWith('_door')) return true
+    await bot.waitForTicks(1)
+  }
+  return false
+}
+
 function breather (bot) {
   if (bot.breather) return bot.breather
   let running = null
@@ -107,6 +155,8 @@ function breather (bot) {
     if (level >= FULL - 1) return false
     // the server's count is never wrong, whatever the look at the blocks says
     if (level <= 8 && bot.entity.isInWater) return true
+    // with a door to make air of on the spot, whatever is being done may go on until then
+    if (door(bot) && doorSpot(bot)) return false
     if (!headWet(bot)) return false
     if (level <= 12) return true
     const way = plan()
@@ -126,6 +176,7 @@ function breather (bot) {
     let path = []
     let ticks = 0
     let digging = false
+    let air = oxygen(bot)
     planned.at = 0
     running = new Promise((resolve) => {
       const stop = () => {
@@ -144,6 +195,12 @@ function breather (bot) {
       }
       function drive () {
         if (!(bot.health > 0) || ++ticks > 1800) return stop()
+        // The air runs out though the head looks dry: the server holds us flat (as happens under
+        // a low ceiling over water) while we take ourselves to stand, and jumping at the ceiling
+        // gets nowhere. Be as flat as it says, and the head is wet and can be brought up.
+        const pressed = () => !headWet(bot) || solid(bot.blockAt(bot.entity.position.offset(0, 1.81, 0))) // or head against a ceiling
+        if (oxygen(bot) < air && oxygen(bot) <= 4 && bot.entity.isInWater && pressed()) bot.entity.flatUntil = Date.now() + 4000
+        air = oxygen(bot)
         if (!headWet(bot)) {
           if (oxygen(bot) >= FULL) return stop()
           path = []
@@ -160,7 +217,7 @@ function breather (bot) {
         // A block in the way that can be reached from the floor is dug from there, before the
         // way up is swum: down there it goes five times as fast.
         const ahead = path.slice(0, 5).flatMap((p) => [p.offset(0, 1, 0), p]).map((p) => bot.blockAt(p))
-          .find(solid)
+          .find((b) => solid(b) && !b.name.endsWith('_door'))
         if (ahead && !digging && bot.canDigBlock(ahead) && floorFor(bot, ahead)) {
           control(false, false, false, !bot.entity.onGround)
           if (!bot.entity.onGround) return
@@ -177,17 +234,22 @@ function breather (bot) {
         control(flat > 0.12, me.y < cell.y + 0.1, low)
         if (digging) return
         // upper cell first when coming from below, it is the one in the way
-        const block = (low ? [0] : [1, 0]).map((dy) => bot.blockAt(cell.offset(0, dy, 0))).find((b) => b?.boundingBox === 'block')
+        const block = (low ? [0] : [1, 0]).map((dy) => bot.blockAt(cell.offset(0, dy, 0))).find((b) => b?.boundingBox === 'block' && !b.name.endsWith('_door'))
         if (!block || !bot.canDigBlock(block)) return
         // sink to the floor first, if the block can be reached from there
         if (!bot.entity.onGround && floorFor(bot, block)) return control(false, false, false, true)
         digging = true
         dig(block, () => { digging = false; planned.at = 0 })
       }
-      // added last, so these controls win over anything else that steers this tick
-      bot.on('physicsTick', drive)
       bot.on('death', stop)
       bot.on('end', stop)
+      // far from the surface a door makes air where one is; else, and if that fails, swim for it
+      const way = door(bot) && headWet(bot) ? plan() : null
+      const far = door(bot) && headWet(bot) && (!way || way.cost > 60)
+      Promise.resolve(far && pocket(bot)).catch(() => {}).finally(() => {
+        // added last, so these controls win over anything else that steers this tick
+        if (running) bot.on('physicsTick', drive)
+      })
     })
     return running
   }

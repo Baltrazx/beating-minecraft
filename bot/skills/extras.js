@@ -4,7 +4,7 @@ const bed = require('./bed')
 const torches = require('./torches')
 const durability = require('./durability')
 const { loot } = require('./loot')
-const { packUpTable } = require('./craft')
+const { onLedge } = require('./footing')
 
 // stages in the Overworld that can bear an interruption; not while the portal is being built
 const ROAMING = ['wood', 'stone', 'food', 'iron', 'goldboots', 'armor', 'diamonds', 'eyes', 'stronghold', 'archery']
@@ -18,6 +18,17 @@ async function guard (ctx, what, fn) {
   }
 }
 
+// Replace what is about to break, also in the middle of a goal. Not on a ledge, nor with something
+// that shoots around: crafting takes the shield down.
+async function renew (ctx) {
+  const { bot } = ctx
+  if (Date.now() - (ctx.renewed || 0) < 5000 || onLedge(ctx)) return
+  ctx.renewed = Date.now()
+  const near = (name, range) => Object.values(bot.entities).some((e) => e.name === name && e.position.distanceTo(bot.entity.position) < range)
+  if (near('blaze', 24) || near('ghast', 64)) return
+  await guard(ctx, 'Replacing gear', () => durability.replace(ctx))
+}
+
 // called by the reflexes, after any danger has been dealt with
 async function tick (ctx) {
   const { bot } = ctx
@@ -27,20 +38,15 @@ async function tick (ctx) {
   try {
     await guard(ctx, 'Spare gear', () => durability.swap(ctx))
     if (bot.game.dimension.replace('minecraft:', '') !== 'overworld') {
-      // a goal in the Nether takes very long: a broken pickaxe cannot wait for its end
-      if (/nether/.test(bot.game.dimension)) {
-        await guard(ctx, 'New pickaxe', async () => {
-          const picks = () => ctx.count(/_pickaxe$/)
-          const had = picks()
-          await durability.restock(ctx)
-          if (picks() > had) await packUpTable(ctx)
-        })
-      }
+      // a goal in the Nether takes very long: worn or broken gear cannot wait for its end
+      if (/nether/.test(bot.game.dimension)) await renew(ctx)
       return
     }
     await guard(ctx, 'Home bed', () => bed.abandon(ctx))
     await guard(ctx, 'Home bed', () => bed.settle(ctx))
     if (!ROAMING.includes(ctx.goalId)) return
+    // not in the first two stages: they are making these very tools
+    if (ctx.goalId !== 'wood' && ctx.goalId !== 'stone') await renew(ctx)
     await guard(ctx, 'Bed', () => bed.sleep(ctx))
     await guard(ctx, 'Torch', () => torches.light(ctx))
     await guard(ctx, 'Loot', () => loot(ctx))
@@ -55,6 +61,8 @@ async function prepare (ctx) {
   if (ctx.extra) return
   ctx.extra = true
   try {
+    await guard(ctx, 'Replacing gear', () => durability.replace(ctx))
+    await guard(ctx, 'Material for spares', () => durability.gather(ctx))
     await guard(ctx, 'Replacing gear', () => durability.replace(ctx))
     await guard(ctx, 'Bed', () => bed.craftBed(ctx))
     await guard(ctx, 'Torches', () => torches.craftTorches(ctx))

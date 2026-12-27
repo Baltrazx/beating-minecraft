@@ -163,6 +163,23 @@ function install (ctx) {
     health = bot.health
   }
   bot.on('health', hurt)
+  // Which mobs are on their way here: judged by their own steps towards where the bot is now, so
+  // that walking past a standing one does not count.
+  const trail = new Map() // id -> { pos, at, closing }
+  const coming = (e) => {
+    const now = Date.now()
+    let t = trail.get(e.id)
+    if (!t || now - t.at > 2000) {
+      if (trail.size > 100) trail.clear()
+      trail.set(e.id, t = { pos: e.position.clone(), at: now, closing: false })
+    } else if (now - t.at >= 500) {
+      const me = bot.entity.position
+      t.closing = t.pos.distanceTo(me) - e.position.distanceTo(me) > 0.4
+      t.pos = e.position.clone()
+      t.at = now
+    }
+    return t.closing
+  }
   // mobs that are worth dropping the current work for
   const pressing = () => {
     const me = bot.entity.position
@@ -175,8 +192,10 @@ function install (ctx) {
       if (ARCHERS.has(e.name)) return dist < (weapon(ctx) || hasShield(ctx) ? 16 : 12)
       // unarmed: keep clear early
       if (!weapon(ctx)) return dist < 7
-      // at night, fit for a fight: meet them before they are at the bot's back
-      const alert = ctx.dimension() === 'overworld' && isNight(bot) && bot.health >= 14 && armorPieces(ctx) >= 2
+      // at night: whatever is on its way here is met early, before it is at the bot's back
+      const night = ctx.dimension() === 'overworld' && isNight(bot)
+      if (night && dist < 8 && coming(e)) return true
+      const alert = night && bot.health >= 14 && armorPieces(ctx) >= 2
       return dist < (alert ? 6 : 4.5)
     })
   }

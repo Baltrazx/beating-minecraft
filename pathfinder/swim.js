@@ -78,11 +78,17 @@ function installSwimming (bot, blocks) {
     const sprint = bot.controlState.sprint
     const was = me.swimming || me.low
     me.swimming = !bot.vehicle && sprint && me.isInWater && (me.swimming || (wet(me.position, me.eyeHeight ?? STAND) && wet(me.position, 0)))
-    me.low = !me.swimming && !!was && !room(me.position)
+    // (or because the server has us flat, as its count of the air has shown: breathe.js)
+    me.low = !me.swimming && ((!!was && !room(me.position)) || (me.isInWater && Date.now() < (me.flatUntil ?? 0)))
     if (me.swimming || me.low) me.eyeHeight = FLAT
     else if (was) me.eyeHeight = STAND
   })
-  bot.on('forcedMove', () => { bot.entity.low = !room(bot.entity.position) })
+  bot.on('forcedMove', () => {
+    const me = bot.entity
+    const was = me.low
+    me.low = !room(me.position)
+    if (was && !me.low && !me.swimming) me.eyeHeight = STAND // or the eyes stay down for good
+  })
   if (entity) entity.swimming = false
 }
 

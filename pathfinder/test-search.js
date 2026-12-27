@@ -1,9 +1,14 @@
 // Offline checks of the search on small hand-built worlds: node pathfinder/test-search.js
 const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { createRecorder, load } = require('./record')
 const { Grid } = require('./grid')
 const { table } = require('./blocks')
-const { search } = require('./search')
-const { GoalBlock } = require('./goals')
+const { search, Terrain } = require('./search')
+const { nowhereToStand, shutIn } = require('./enclosed')
+const { GoalBlock, GoalNear } = require('./goals')
 
 const blocks = table('26.1')
 const registry = blocks.registry
@@ -104,9 +109,75 @@ const tests = {
     assert.strictEqual(six.status, 'success', six.reason)
     assert.strictEqual(six.steps.filter((s) => s.move === 'reach').length, 6)
     assert.notStrictEqual(gap(8).status, 'success')
+  },
+  'a goal that is shut in is told at once' () {
+    const room = (set) => {
+      for (let x = 12; x <= 16; x++) for (let z = -2; z <= 2; z++) for (let y = 0; y <= 4; y++) if (x === 12 || x === 16 || y === 4 || Math.abs(z) === 2) set(x, y, z, state('bedrock'))
+    }
+    const r = find(room, [14, 0, 0], { doubt: 16 })
+    assert(r.status === 'noPath' && r.hopeless, `${r.status} ${r.reason}`)
+    const air = find(() => {}, [10, 6, 0])
+    assert(air.hopeless && air.expanded === 0, `${air.status} ${air.reason}`)
+    // with blocks to build with, the air is no longer out of reach
+    assert.strictEqual(find(() => {}, [10, 6, 0], { scaffold: 16, allow1by1towers: true }).status, 'success')
+  },
+  'whatever the search reaches is never called shut in (random worlds)' () {
+    const kinds = [state('stone'), state('bedrock'), state('lava'), state('water'), state('stone_slab'), state('ladder'), state('oak_fence'), state('oak_door'), state('gravel'), state('obsidian'), state('scaffolding')]
+    let s = 7
+    const random = (n) => (s = (s * 48271) % 2147483647) % n
+    let reached = 0
+    let told = 0
+    for (let n = 0; n < 600; n++) {
+      const density = 10 + random(60)
+      const few = [kinds[random(kinds.length)], kinds[random(2)], kinds[random(3)]]
+      const goal = [3 + random(16), random(6), random(3) - 1]
+      const grid = world((set) => {
+        for (let x = -7; x <= 23; x++) {
+          for (let z = -1; z <= 1; z++) for (let y = 0; y < 8; y++) if (random(100) < density && !(x === 0 && z === 0 && y < 2)) set(x, y, z, few[random(3)])
+        }
+      })
+      const rules = { canDig: random(2) === 1, scaffold: random(3) ? 0 : 1 + random(20), maxDropDown: 3, budgetMs: 3000, enclosedCheck: false, allowParkour: true, swim: random(2) === 1, allow1by1towers: true }
+      const target = random(2) ? new GoalBlock(...goal) : new GoalNear(...goal, 1 + random(3))
+      const start = { x: 0, y: 0, z: 0, H: 0 }
+      const full = search(grid, blocks, { start, goal: target, rules })
+      const terrain = new Terrain(grid, blocks, rules)
+      const hopeless = nowhereToStand(terrain, target) || shutIn(terrain, target, start)
+      if (full.status === 'success') {
+        reached++
+        assert(!hopeless, `world ${n}: reached ${goal} and called shut in (${JSON.stringify(rules)})`)
+      } else if (hopeless) told++
+    }
+    assert(reached > 100 && told > 40, `${reached} reached, ${told} told`)
+  },
+  'a recorded case reads back as the search saw it' () {
+    const grid = world((set) => across(set, 5, state('stone')))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'record-'))
+    const recorder = createRecorder(grid, { dir, version: '26.1' })
+    const rules = { canDig: false, maxDropDown: 3, digMs: new Float32Array(8) }
+    const file = recorder.capture({ kind: 'stuck', detail: 'test', dimension: 'overworld', at: [0.5, 0, 0.5], goal: new GoalBlock(10, 0, 0).data(), rules })
+    assert(file, 'not taken')
+    // one kind at one place is kept once
+    assert.strictEqual(recorder.capture({ kind: 'stuck', at: [0.5, 0, 0.5] }), null)
+    pending.push(new Promise((resolve) => setTimeout(resolve, 500)).then(() => {
+      const back = load(file)
+      for (let x = -8; x <= 24; x++) {
+        for (let y = -2; y < 9; y++) assert.strictEqual(back.grid.get(x, y, 0), Math.max(0, grid.get(x, y, 0)), `${x},${y}`)
+      }
+      fs.rmSync(dir, { recursive: true })
+    }))
+  },
+
+  'a fireball is where the server flies it' () {
+    // speeds the server told, eight and then ten ticks apart
+    const { ahead } = require('../bot/skills/fireball')
+    const Vec3 = require('vec3')
+    const ball = { pos: new Vec3(0, 0, 0), vel: new Vec3(0.2755, 0, 0) }
+    assert(Math.abs(ahead(ball, 8).vel.x - 0.8222) < 0.001, ahead(ball, 8).vel.x)
+    assert(Math.abs(ahead(ball, 18).vel.x - 1.2547) < 0.001, ahead(ball, 18).vel.x)
   }
 }
 
+const pending = []
 let failed = 0
 for (const [name, test] of Object.entries(tests)) {
   try {
@@ -117,4 +188,7 @@ for (const [name, test] of Object.entries(tests)) {
     console.log(`FAIL ${name}: ${err.message}`)
   }
 }
-process.exit(failed ? 1 : 0)
+Promise.all(pending).then(() => process.exit(failed ? 1 : 0), (err) => {
+  console.log(`FAIL later: ${err.message}`)
+  process.exit(1)
+})
