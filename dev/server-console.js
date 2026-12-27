@@ -34,6 +34,6 @@ async function send (...commands) {
   for (const command of commands) await new Promise((resolve) => socket.write(`${command}\n`, resolve))
 }
 
-module.exports = { send }
+module.exports = { send, CONTAINER }
 
 if (require.main === module) send(...process.argv.slice(2)).then(() => setTimeout(() => process.exit(0), 200))
