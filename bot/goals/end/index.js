@@ -7,13 +7,14 @@ const bed = require('../../skills/surviving/bed')
 const portalRoom = require('./portal-room')
 const { goto, near, tryGoto, surface } = require('../../skills/moving/move')
 const { shore } = require('./shore')
-const { collect, pickup } = require('../../skills/gathering/dig')
+const { pickup } = require('../../skills/gathering/dig')
 const { craft, packUpTable } = require('../../skills/crafting/craft')
 const { equip } = require('../../skills/crafting/inventory')
 const { cobble, rethrowAbort } = require('../overworld')
 const { FOODS } = require('../../skills/surviving/reflexes')
 const { toOverworld } = require('../nether')
-const { slay } = require('./dragon')
+const { slay, guarded } = require('./dragon')
+const { quarry } = require('./quarry')
 
 async function eyes (ctx) {
   await toOverworld(ctx)
@@ -426,8 +427,10 @@ async function enterEnd (ctx) {
   await toPortalRoom(ctx)
   await portalRoom.seal(ctx)
   await portalBed(ctx)
-  // only for the way from the arrival platform: the island itself is made of blocks (dragon)
+  // only for the way from the arrival platform: the island itself is made of blocks (quarry.js)
   if (ctx.count(BLOCKS) < 32) await cobble(ctx, 32)
+  // end stone takes a stone pickaxe twice as long
+  if (!ctx.has(['diamond_pickaxe', 'iron_pickaxe']) && ctx.count('diamond') >= 3) await craft(ctx, 'diamond_pickaxe').catch(rethrowAbort(ctx))
   await fillFrames(ctx)
   await stepIntoPortal(ctx)
   await ctx.sleep(3000)
@@ -466,15 +469,14 @@ async function dragon (ctx) {
   ctx.memory.set('rearm', null)
   if (ctx.dimension() !== 'end' && fs.existsSync(HOLD)) await waitAtPortal(ctx)
   if (ctx.dimension() !== 'end') await enterEnd(ctx)
-  // leave the arrival platform towards the main island
-  if (Math.hypot(ctx.bot.entity.position.x, ctx.bot.entity.position.z) > 60) {
-    await tryGoto(ctx, new ctx.goals.GoalNearXZ(30, 0, 5), { timeout: 180000 })
-  }
-  // building up to the caged crystals takes some sixty blocks each
-  if (ctx.count(BLOCKS) < 128) {
-    ctx.think('Fetching end stone to build with')
-    await collect(ctx, ['end_stone'], BLOCKS, 128, { maxSeconds: 120 }).catch(rethrowAbort(ctx))
-  }
+  await guarded(ctx, async (danger) => {
+    // leave the arrival platform towards the main island
+    if (Math.hypot(ctx.bot.entity.position.x, ctx.bot.entity.position.z) > 60) {
+      await tryGoto(ctx, new ctx.goals.GoalNearXZ(30, 0, 5), { timeout: 180000 })
+    }
+    // building up to the caged crystals takes some sixty blocks each
+    await quarry(ctx, danger, 128)
+  })
   await slay(ctx)
 }
 

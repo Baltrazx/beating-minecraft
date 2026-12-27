@@ -330,6 +330,7 @@ function watchDanger (ctx) {
   const takeOver = () => {
     danger.active = true
     if (bot.pathfinder.goal) bot.pathfinder.setGoal(null)
+    if (bot.targetDigBlock) bot.stopDigging()
     if (bot.usingHeldItem) bot.deactivateItem()
   }
   const calm = () => {
@@ -341,6 +342,7 @@ function watchDanger (ctx) {
   // thrown into the air by the dragon, or jumping down from a column: water-bucket.js pours the water.
   // Nothing else may steer meanwhile.
   ctx.mlgInEnd = () => true
+  ctx.watched = true
   const falling = () => {
     if (!ctx.mlg.busy) return false
     takeOver()
@@ -350,6 +352,7 @@ function watchDanger (ctx) {
   const tick = () => {
     // cage.js jumping down: a sword in the hand halfway would cost the landing
     if (ctx.aborted || !bot.entity || danger.jumping) return
+    if (danger.burrowed) return calm() // quarry.js: nothing gets in there
     if (falling()) return
     const me = bot.entity.position
     // a fireball on its way leaves a cloud where it lands: get out of its path before that
@@ -424,6 +427,7 @@ function watchDanger (ctx) {
 
   danger.stop = () => {
     ctx.mlgInEnd = null
+    ctx.watched = false
     bot.removeListener('physicsTick', tick)
     calm()
   }
@@ -850,6 +854,17 @@ async function dead (ctx) {
   release(bot)
 }
 
+// Whatever is done in the End before the fight: with the same eye on endermen and the dragon.
+async function guarded (ctx, run) {
+  const danger = watchDanger(ctx)
+  try {
+    return await run(danger)
+  } finally {
+    danger.stop()
+    release(ctx.bot)
+  }
+}
+
 async function slay (ctx) {
   const danger = watchDanger(ctx)
   danger.flight = track(ctx)
@@ -862,4 +877,4 @@ async function slay (ctx) {
   }
 }
 
-module.exports = { slay, exitOpen }
+module.exports = { slay, guarded, exitOpen }

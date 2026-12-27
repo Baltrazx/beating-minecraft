@@ -54,13 +54,19 @@ function dangerRange (ctx, e) {
   return 8 // as far out as the night watch looks, see reflexes.js
 }
 
+// Endermen are left alone, and so are angry ones that cannot get at the bot (it hunts them from
+// under a low roof). One that is hitting it is a threat like any other. In the End the fight has an
+// eye on them itself (watchDanger in goals/end/dragon.js).
+const mad = (e) => e.name === 'enderman' && (e.metadata?.[17] === true || e.metadata?.[18] === true)
+const mauling = (ctx, e) => mad(e) && !ctx.watched && Date.now() - (ctx.hurtAt || 0) < 3000 && e.position.distanceTo(ctx.bot.entity.position) < 4.4
+
 // Hostile mobs that can get at the bot, the most urgent first.
 function threats (ctx) {
   const { bot } = ctx
   const me = bot.entity.position
   const found = []
   for (const e of Object.values(bot.entities)) {
-    if (!HOSTILE.has(e.name) || ctx.blacklist.has(e.id) || e.isValid === false) continue
+    if (!(HOSTILE.has(e.name) || mauling(ctx, e)) || ctx.blacklist.has(e.id) || e.isValid === false) continue
     // piglins leave gold wearers alone, unless someone starts a fight with them
     if (e.name === 'piglin' && wearsGold(bot) && !(Date.now() - (ctx.hurtAt || 0) < 3000 && e.position.distanceTo(me) < 5)) continue
     const dist = e.position.distanceTo(me)
@@ -131,7 +137,7 @@ function crowded (bot) {
   return Object.values(bot.entities).some((e) => {
     if (e === bot.entity || !e.position || e.position.distanceTo(bot.entity.position) > 5) return false
     // an enderman is only a matter once it is angry, a piglin leaves gold alone
-    if (e.name === 'enderman') return e.metadata?.[17] === true || e.metadata?.[18] === true
+    if (e.name === 'enderman') return mad(e)
     return HOSTILE.has(e.name) && !(e.name === 'piglin' && wearsGold({ bot }))
   })
 }
@@ -168,8 +174,7 @@ function meals (bot) {
 
 // An angry enderman standing at (or in) the bot: no wall gets built between the two, and it
 // cannot be run from. Hitting it is all there is.
-const atThroat = (bot) => Object.values(bot.entities).find((e) => e.name === 'enderman' &&
-  (e.metadata?.[17] === true || e.metadata?.[18] === true) &&
+const atThroat = (bot) => Object.values(bot.entities).find((e) => mad(e) &&
   Math.hypot(e.position.x - bot.entity.position.x, e.position.z - bot.entity.position.z) < 2.5 &&
   Math.abs(e.position.y - bot.entity.position.y) < 2.5)
 

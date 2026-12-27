@@ -66,6 +66,9 @@ async function dig (ctx, block) {
   if (!bot.canDigBlock(block)) throw new Error(`${block.name} cannot be dug`)
   // under water everything takes five times as long, obsidian longer than the air lasts
   if (headWet(bot) && bot.digTime(block) > 12000) throw new Error(`${block.name} takes too long under water`)
+  // A blow lifts the bot off the ground, and in the air a block takes five times as long: mineflayer
+  // works the time out once, at the start, and stood there for six seconds.
+  for (let i = 0; i < 10 && Date.now() - (ctx.hurtAt || 0) < 1000 && !bot.entity.onGround && !bot.entity.isInWater; i++) await bot.waitForTicks(1)
   const watch = () => { if (bot.oxygenLevel < 8 && headWet(bot)) bot.stopDigging() }
   bot.on('breath', watch)
   try {

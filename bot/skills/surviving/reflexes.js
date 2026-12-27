@@ -35,7 +35,7 @@ async function eat (ctx) {
 function canFight (ctx, list) {
   const { bot } = ctx
   if (!weapon(ctx)) return false
-  if (atThroat(bot)) return true
+  if (atThroat(bot) || list[0].name === 'enderman') return true // it teleports: no running from it
   // behind a shield a creeper cannot do anything
   if (list[0].name === 'creeper' && hasShield(ctx)) return true
   const armor = armorPieces(ctx)
