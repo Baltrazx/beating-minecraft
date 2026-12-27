@@ -7,7 +7,7 @@ const bed = require('../../skills/surviving/bed')
 const portalRoom = require('./portal-room')
 const { goto, near, tryGoto, surface } = require('../../skills/moving/move')
 const { shore } = require('./shore')
-const { pickup } = require('../../skills/gathering/dig')
+const { collect, pickup } = require('../../skills/gathering/dig')
 const { craft, packUpTable } = require('../../skills/crafting/craft')
 const { equip } = require('../../skills/crafting/inventory')
 const { cobble, rethrowAbort } = require('../overworld')
@@ -422,13 +422,12 @@ async function portalBed (ctx) {
 
 async function enterEnd (ctx) {
   await toOverworld(ctx)
-  await cobble(ctx, 128)
   await packBed(ctx)
   await toPortalRoom(ctx)
   await portalRoom.seal(ctx)
   await portalBed(ctx)
-  // building up to the caged crystals takes some sixty blocks, and the way here used some up
-  if (ctx.count(BLOCKS) < 96) await cobble(ctx, 96)
+  // only for the way from the arrival platform: the island itself is made of blocks (dragon)
+  if (ctx.count(BLOCKS) < 32) await cobble(ctx, 32)
   await fillFrames(ctx)
   await stepIntoPortal(ctx)
   await ctx.sleep(3000)
@@ -470,6 +469,11 @@ async function dragon (ctx) {
   // leave the arrival platform towards the main island
   if (Math.hypot(ctx.bot.entity.position.x, ctx.bot.entity.position.z) > 60) {
     await tryGoto(ctx, new ctx.goals.GoalNearXZ(30, 0, 5), { timeout: 180000 })
+  }
+  // building up to the caged crystals takes some sixty blocks each
+  if (ctx.count(BLOCKS) < 128) {
+    ctx.think('Fetching end stone to build with')
+    await collect(ctx, ['end_stone'], BLOCKS, 128, { maxSeconds: 120 }).catch(rethrowAbort(ctx))
   }
   await slay(ctx)
 }

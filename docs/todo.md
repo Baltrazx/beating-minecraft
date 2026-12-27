@@ -11,7 +11,6 @@ New ideas are only built after "go implement". Checked against the code on 2026-
 - [ ] Mod recipes: 6 of 21 and 11 of 26 types made with two mods the library was not built for.
 
 ### Waits for a decision of the user
-- [ ] Before the End the live bot waits until data/hold-end is removed.
 - [ ] Let the bot's goals and planner use `bot.mods.make`.
 - [ ] Pathfinder still faster: the 10x target was not reached (about 4x). Either search differently or WASM.
 - [ ] Bots on modern modpacks (NeoForge 1.21.1), with mod blocks in the web viewer. GTNH dropped (2026-12-27). Researched: handshake exists (golemkit, unmerged PR #51), block states and shapes need an own server-side dump mod; this host has too little RAM for big packs like ATM10.
