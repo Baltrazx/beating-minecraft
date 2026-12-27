@@ -21,7 +21,7 @@ Scripts that use `createContext()` from `bot/context.js` show up on the arena pa
 doing anything. For any other mineflayer bot add one line:
 
 ```js
-require('<repo>/web-viewer/publish').attach(bot)
+require('<repo>/web-viewer').attach(bot)
 ```
 
 `bot/start.js` reports to the dashboard. `VIEWER=off` switches reporting off; `VIEWER_ARENA_FEED`
