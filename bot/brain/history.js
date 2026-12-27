@@ -2,7 +2,7 @@
 // when it died. Kept in <data dir>/history, separate from stats.json and bounded.
 const fs = require('fs')
 const path = require('path')
-const config = require('../config')
+const config = require('../../shared/config')
 const log = require('./log')
 
 const dir = path.join(config.dataDir, 'history')

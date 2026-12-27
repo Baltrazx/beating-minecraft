@@ -1,10 +1,10 @@
 // Walks over the generated world, where no course reaches: hills, woods, caves, water, lava seas.
-//   node pathfinder/bench/wild.js [--finder new|old] [--dimension overworld|nether] [--from 0]
+//   node dev/bench/wild.js [--finder new|old] [--dimension overworld|nether] [--from 0]
 //     [--count 4] [--seed 1] [--out file.json] [--trace]
 // Each spot is picked by number, so a walk that went wrong can be taken again. Digging changes the
 // world: a second run over the same spot may find the tunnel of the first.
 const fs = require('fs')
-const { send } = require('../../web-viewer/arena/console')
+const { send } = require('../server-console')
 const { createContext } = require('../../bot/skills/context')
 const { goto } = require('../../bot/skills/move')
 const { join, sleep, around } = require('./run')

@@ -104,8 +104,8 @@ written to `data/failures/` (the terrain around, start, goal, rules, what happen
 (10 s apart, one kind at one place per 10 minutes) and capped at 200 files or 20 MB.
 `PATHFINDER_RECORD=off` turns it off, a directory moves it.
 
-    node pathfinder/bench/replay.js <files or dirs>    # plan the cases again, offline
-    node pathfinder/bench/replay.js --accept <...>     # keep the outcome as what is expected
+    node dev/bench/replay.js <files or dirs>    # plan the cases again, offline
+    node dev/bench/replay.js --accept <...>     # keep the outcome as what is expected
 
 ## Ghasts
 
@@ -129,11 +129,11 @@ questions the search asks millions of times. A rule changed in one has to be cha
     node pathfinder/test-blocks.js    # every block and state is classified
     node pathfinder/test-search.js    # the search on small worlds
     node pathfinder/test-scaffolding.js  # the scaffolding physics
-    node pathfinder/bench/run.js      # both pathfinders over the courses on the test server
+    node dev/bench/run.js      # both pathfinders over the courses on the test server
 
-    node pathfinder/bench/nether.js   # long walks in the Nether, the ground put back before each
-    node pathfinder/bench/wild.js     # walks over the generated world, --dimension nether, --seed
-    node pathfinder/bench/speed.js <dir> [out.json] [compare.json]  # search speed and path cost on dumped grids
+    node dev/bench/nether.js   # long walks in the Nether, the ground put back before each
+    node dev/bench/wild.js     # walks over the generated world, --dimension nether, --seed
+    node dev/bench/speed.js <dir> [out.json] [compare.json]  # search speed and path cost on dumped grids
 
 The swim courses: `swim-long` (speed in open water), `swim-cruise` (stays in the swimming pose and
 level over a long straight swim), `swim-deep` (dive to the bottom), `swim-gap` (through a gap one

@@ -3,7 +3,7 @@
 const fs = require('fs')
 const path = require('path')
 const zlib = require('zlib')
-const { dataDir } = require('../../bot/config')
+const { dataDir } = require('../../shared/config')
 
 const SECONDS = 20
 const MAX_FRAMES = 5000 // whatever the time says

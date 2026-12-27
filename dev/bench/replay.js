@@ -1,17 +1,17 @@
 // Plays recorded trouble (pathfinder/record.js) again.
-//   node pathfinder/bench/replay.js [file or folder ...]      offline: what the search makes of it now
+//   node dev/bench/replay.js [file or folder ...]      offline: what the search makes of it now
 //     --accept      keep that as what is expected of each case (<case>.expect.json beside it)
 //     --verbose     the steps of every way found
-//   node pathfinder/bench/replay.js --world <file ...>        built on the test server and walked (--trace)
+//   node dev/bench/replay.js --world <file ...>        built on the test server and walked (--trace)
 //     --at 100000,100000   where to build (x,z)
 // A case with expectations that are no longer met makes the offline run fail, so a folder of kept
 // cases (data/failures, or a copy of the ones that matter) is a regression test.
 const fs = require('fs')
 const path = require('path')
-const { load, folder } = require('../record')
-const { table } = require('../blocks')
-const { search } = require('../search')
-const goals = require('../goals')
+const { load, folder } = require('../../pathfinder/record')
+const { table } = require('../../pathfinder/blocks')
+const { search } = require('../../pathfinder/search')
+const goals = require('../../pathfinder/goals')
 
 const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(`--${name}`)
@@ -52,7 +52,7 @@ function starts (record) {
 
 function plan (record, start, budgetMs) {
   const blocks = table(record.version ?? '26.1')
-  const world = new (require('../search').Terrain)(record.grid, blocks)
+  const world = new (require('../../pathfinder/search').Terrain)(record.grid, blocks)
   const rules = { ...record.rules, budgetMs }
   const H = world.surface(start.x, start.y, start.z) ?? start.y
   return search(record.grid, blocks, { start: { ...start, H }, goal: goals.revive(record.goal, null), rules })
@@ -123,7 +123,7 @@ function boxes (record) {
 
 async function inWorld () {
   process.env.PATHFINDER_RECORD = 'off'
-  const { send } = require('../../web-viewer/arena/console')
+  const { send } = require('../server-console')
   const { createContext } = require('../../bot/skills/context')
   const { goto } = require('../../bot/skills/move')
   const { join, sleep } = require('./run')

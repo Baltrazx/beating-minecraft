@@ -4,7 +4,7 @@
 const fs = require('fs')
 const { createCanvas, loadImage } = require('canvas')
 const path = require('path')
-const { zip } = require('./clientjar')
+const { zip } = require('../../shared/client-jar')
 const mods = require('../../mods')
 const { note } = require('./missing')
 

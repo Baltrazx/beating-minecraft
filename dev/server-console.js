@@ -1,5 +1,5 @@
 // Server console of the arena server: written straight into the container's stdin over the Docker
-// socket. Also usable from a shell: node web-viewer/arena/console.js "time set day"
+// socket. Also usable from a shell: node dev/server-console.js "time set day"
 const http = require('http')
 
 const CONTAINER = process.env.ARENA_CONTAINER || 'c6a8f43c-c760-4b00-803f-b62faf5f5c0e' // the Pelican server

@@ -87,7 +87,7 @@ async function main () {
   const args = process.argv.slice(2)
   const option = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args.splice(i, 2)[1] }
   const flag = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 && !!args.splice(i, 1) }
-  const { version, mods: folder } = require('../../bot/config')
+  const { version, mods: folder } = require('../../shared/config')
   const [kind, limit, model, again, listOnly] = [option('kind'), option('limit'), option('model'), flag('again'), flag('list')]
   if (args.length > 1 || args[0]?.startsWith('-') || (kind && !KINDS[kind])) { console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(2, 7).map((l) => l.slice(3)).join('\n')); process.exit(1) }
   if (!folder) return console.log('No modded server: set "mods" in config.json or MODS')

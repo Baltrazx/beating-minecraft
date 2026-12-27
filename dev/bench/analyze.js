@@ -1,4 +1,4 @@
-// Where the time of a recorded run went: node pathfinder/bench/analyze.js dir course
+// Where the time of a recorded run went: node dev/bench/analyze.js dir course
 const fs = require('fs')
 const path = require('path')
 const [dir, course] = process.argv.slice(2)

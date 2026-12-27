@@ -2,7 +2,7 @@
 // Needs PELICAN_URL, PELICAN_KEY and PELICAN_SERVER; without them nothing is ever reset.
 const crypto = require('crypto')
 const { ping } = require('minecraft-protocol')
-const config = require('./config')
+const config = require('../shared/config')
 
 const { PELICAN_URL, PELICAN_KEY, PELICAN_SERVER } = process.env
 const enabled = !!(PELICAN_URL && PELICAN_KEY && PELICAN_SERVER)

@@ -9,7 +9,7 @@ const { assets } = require('./build/assets')
 
 const dist = path.resolve(process.env.DIST_DIR || path.join(__dirname, 'dist'))
 const out = path.join(dist, 'assets')
-const { version, mods: folder } = require('../bot/config')
+const { version, mods: folder } = require('../shared/config')
 const mods = require('../mods')
 mods.install(version, { folder })
 const { BUSY, lock, fresh, swap } = require('./build/swap')

@@ -69,7 +69,7 @@ already, there is one build only. Without mods it never starts. `LOOKS_AFTER_BUI
 ## 3. What was checked
 
 On a real server with a real bot, pictures looked at in a real browser (software rendering):
-- `mods/test/live.js` passes in one go: craft, place, name, walk, open, travel with Waystones.
+- `dev/waystones.js` passes in one go: craft, place, name, walk, open, travel with Waystones.
 - Farmer's Delight: cooking pot window, canvas signs (standing, hanging and on a wall, seven colours). Giving the bot all 1,885 recipes causes no error.
 - Four more mods without any code for them: Macaw's Furniture, Tom's Simple Storage, Refined Storage,
   Friends & Foes. No block texture or model missing in the log, one item without a picture (listed). Only their blocks and one or two windows were looked
@@ -210,14 +210,14 @@ Minecraft servers are off or small.
 
 ```
 mods/companion/build.sh data/modded-server     build the companion into its mods/
-mods/server.sh start|stop|log      trial server, 127.0.0.1:25620, folder data/modded-server
+dev/modded-server.sh start|stop|log      trial server, 127.0.0.1:25620, folder data/modded-server
 node mods/test/offline.js          no server needed
 node mods/client-scraping data/modded-server         how blocks, mobs and items look, by hand
 MODS=data/modded-server node mods/refine --list      what Claude would be asked about windows
 node mods/test/client-scraping.js  its automatic start, with a made up docker
 node mods/test/refine.js           no server and no Claude needed
-node mods/test/live.js             needs the trial server
-MODS=data/modded-server node mods/test/types.js      one recipe of every type of the mods, needs the trial server
+node dev/waystones.js             needs the trial server
+MODS=data/modded-server node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
 node web-viewer/test/pictures.js   the build in the background, no server needed
 MODS=data/modded-server node web-viewer/build.js     viewer assets by hand
 ```

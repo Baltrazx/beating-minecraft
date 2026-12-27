@@ -1,10 +1,10 @@
 // Tries one recipe of every type that mods added, with a bot that is an operator on the server of
-// mods/server.sh:   MODS=<folder> node mods/test/types.js [part/of] [power source block]
+// dev/modded-server.sh:   MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]
 // TYPES=<pattern> and RECIPES=<pattern> try only some. Puts the device down, gives the bot what the recipe says and lets bot.mods.make do the rest.
-process.env.MODS ||= require('path').join(__dirname, '..', '..', 'data', 'modded-server')
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'modded-server')
 const { Vec3 } = require('vec3')
-const mods = require('..')
-const { data } = mods.install('26.1', { folder: require('../../bot/config').mods })
+const mods = require('../mods')
+const { data } = mods.install('26.1', { folder: require('../shared/config').mods })
 
 const [part, of] = (process.argv[2] ?? '1/1').split('/').map(Number)
 const source = process.argv[3]

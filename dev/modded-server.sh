@@ -1,7 +1,7 @@
 #!/bin/sh
 # The small modded server for trying things out: its own container, memory limit and world, only
 # reachable from this machine. It has nothing to do with the servers in the panel.
-#   mods/server.sh start|stop|restart|log [folder]
+#   dev/modded-server.sh start|stop|restart|log [folder]
 set -eu
 folder=$(cd "${2:-$(dirname "$0")/../data/modded-server}" && pwd)
 name=mod-trial

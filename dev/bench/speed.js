@@ -1,13 +1,13 @@
 // How fast and how well the search plans, offline, on terrain dumped from a server.
-//   node pathfinder/bench/speed.js <dir with *.json dumps> [out.json] [compare.json]
+//   node dev/bench/speed.js <dir with *.json dumps> [out.json] [compare.json]
 // A dump is { dim, at: [x, y, z], rules, columns: [["cx,cz", minY, [state | base64 Uint16Array]]] }.
 // Every case runs with the game's think budget (1200 ms) and with 10 s.
 const fs = require('fs')
 const path = require('path')
-const { Grid } = require('../grid')
-const { table } = require('../blocks')
-const { search } = require('../search')
-const goals = require('../goals')
+const { Grid } = require('../../pathfinder/grid')
+const { table } = require('../../pathfinder/blocks')
+const { search } = require('../../pathfinder/search')
+const goals = require('../../pathfinder/goals')
 
 const [dir, out, compare] = process.argv.slice(2)
 const blocks = table('26.1')

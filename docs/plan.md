@@ -48,8 +48,8 @@ Current focus: everything up to the end of the Nether. Open ideas are in `todo.m
 Stages are tested one by one on a separate test server, where the starting situation is set up
 with commands. The real run uses no commands.
 
-- One stage with a second bot: `MC_PORT=25570 node bot/scripts/goal.js nether`
-- Test server console: `node web-viewer/arena/console.js "time set day"`
+- One stage with a second bot: `MC_PORT=25570 node dev/run-goal.js nether`
+- Test server console: `node dev/server-console.js "time set day"`
 
 ## Web viewer
 

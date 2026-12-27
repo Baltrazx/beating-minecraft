@@ -1,6 +1,6 @@
 const fs = require('fs')
 const path = require('path')
-const { dataDir } = require('../config')
+const { dataDir } = require('../../shared/config')
 
 // Facts that must survive restarts (portal positions, progress flags).
 const file = path.join(dataDir, 'state.json')

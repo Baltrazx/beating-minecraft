@@ -1,12 +1,12 @@
 // Runs the old and the new pathfinder over identical courses on the test server and compares them.
-//   node pathfinder/bench/run.js [--only flat,gaps] [--finder new|old] [--out file.json] [--trace]
+//   node dev/bench/run.js [--only flat,gaps] [--finder new|old] [--out file.json] [--trace]
 //     [--repeat 3] [--record dir]   (--record: every tick of every run, for analyze.js)
 const fs = require('fs')
 const path = require('path')
 const mineflayer = require('mineflayer')
 const { pathfinder: oldPlugin } = require('mineflayer-pathfinder')
-const ownPath = require('..')
-const { send } = require('../../web-viewer/arena/console')
+const ownPath = require('../../pathfinder')
+const { send } = require('../server-console')
 const { createContext } = require('../../bot/skills/context')
 const { keepSwimming } = require('../../bot/skills/swimming')
 const { guardEdges } = require('../../bot/skills/edge')

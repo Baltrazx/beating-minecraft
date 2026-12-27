@@ -179,4 +179,4 @@ an answer is checked, texts are short plain words.
 | `companion/` | The server mod that writes `mod-data.json` and describes windows |
 | `server.sh` | The small test server, only reachable from this machine |
 | `test/offline.js`, `test/refine.js`, `test/client-scraping.js` | Need no server, no Claude and no docker |
-| `test/live.js`, `test/types.js` | Need the test server. The second tries one recipe of every type of any mod: `MODS=<folder> node mods/test/types.js [part/of] [power source block]` |
+| `test/live.js`, `test/types.js` | Need the test server. The second tries one recipe of every type of any mod: `MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]` |

@@ -1,7 +1,7 @@
 // Past runs for the dashboard, read from the files the bot writes (bot/brain/history.js).
 const fs = require('fs')
 const path = require('path')
-const { dataDir } = require('../../bot/config')
+const { dataDir } = require('../../shared/config')
 
 const cache = new Map() // file -> { mtime, data }
 function read (name) {

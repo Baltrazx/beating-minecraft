@@ -33,7 +33,7 @@ function zip (buffer) {
 }
 
 async function clientJar (version) {
-  const file = path.join(__dirname, '..', '..', '.cache', `mojang-${version}`, 'client.jar')
+  const file = path.join(__dirname, '..', '.cache', `mojang-${version}`, 'client.jar')
   if (!fs.existsSync(file)) {
     console.log(`Downloading the ${version} client from Mojang (once)`)
     const manifest = await (await get('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json()

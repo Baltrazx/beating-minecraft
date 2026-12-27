@@ -1,13 +1,13 @@
 // Long walks in the real Nether of the test server, with the walking the bot does there (roamTo
 // out, travel back). The ground of a route is copied aside once and put back before every run, so
 // that each run meets the same blocks.
-//   node pathfinder/bench/nether.js --pick     choose routes and copy their ground aside
-//   node pathfinder/bench/nether.js [--only 0,1] [--ghasts 2] [--repeat 3] [--out file.json]
+//   node dev/bench/nether.js --pick     choose routes and copy their ground aside
+//   node dev/bench/nether.js [--only 0,1] [--ghasts 2] [--repeat 3] [--out file.json]
 //     [--routes file]   where the routes are kept (default data/test/nether-routes.json)
 //     [--timeout 240]   seconds per walk
 const fs = require('fs')
 const path = require('path')
-const { send } = require('../../web-viewer/arena/console')
+const { send } = require('../server-console')
 const { createContext } = require('../../bot/skills/context')
 const { join, sleep } = require('./run')
 

@@ -3,7 +3,7 @@
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
-const { zip } = require('../../web-viewer/build/clientjar')
+const { zip } = require('../../shared/client-jar')
 const { jarsIn } = require('../index')
 
 const FOLDER = process.env.REFINED || path.join(__dirname, '..', 'refined')

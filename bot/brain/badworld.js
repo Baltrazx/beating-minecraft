@@ -3,7 +3,7 @@
 const fs = require('fs')
 const path = require('path')
 const { Vec3 } = require('vec3')
-const { dataDir } = require('../config')
+const { dataDir } = require('../../shared/config')
 const log = require('./log')
 const stats = require('./stats')
 const memory = require('./memory')

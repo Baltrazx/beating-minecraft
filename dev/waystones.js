@@ -1,13 +1,13 @@
-// Waystones from start to end on the server of mods/server.sh, with a bot that is an operator there:
-//   mods/server.sh start && node mods/test/live.js
-process.env.MODS ||= require('path').join(__dirname, '..', '..', 'data', 'modded-server')
+// Waystones from start to end on the server of dev/modded-server.sh, with a bot that is an operator there:
+//   dev/modded-server.sh start && node dev/waystones.js
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'modded-server')
 process.env.DATA_DIR ||= require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'modbot-'))
 const assert = require('assert')
 const { Vec3 } = require('vec3')
-const mods = require('..')
-mods.install('26.1', { folder: require('../../bot/config').mods })
+const mods = require('../mods')
+mods.install('26.1', { folder: require('../shared/config').mods })
 const { attach, openWindow } = mods
-const goals = require('../../pathfinder/goals')
+const goals = require('../pathfinder/goals')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const bot = require('mineflayer').createBot({ host: '127.0.0.1', port: Number(process.env.MOD_PORT || 25620), username: 'Beater', version: '26.1', auth: 'offline' })
@@ -32,10 +32,10 @@ async function place (x) {
 bot.once('spawn', async () => {
   try {
     await bot.waitForChunksToLoad()
-    bot.loadPlugin(require('../../pathfinder').plugin)
-    bot.loadPlugin(require('../../bot/skills/sight'))
-    bot.loadPlugin(require('../../bot/skills/combat').armed)
-    require('../../bot/skills/context').createContext(bot)
+    bot.loadPlugin(require('../pathfinder').plugin)
+    bot.loadPlugin(require('../bot/skills/sight'))
+    bot.loadPlugin(require('../bot/skills/combat').armed)
+    require('../bot/skills/context').createContext(bot)
     await command('gamemode survival', 'clear Beater', 'tp Beater 0 -60 400', 'waystones reset Beater')
     await sleep(600)
     await command('fill -6 -60 394 40 -55 406 air', 'setblock 2 -60 402 crafting_table', 'give Beater stone_bricks 12', 'give Beater waystones:warp_stone 2', 'xp set Beater 30 levels')

@@ -1,7 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const { Vec3 } = require('vec3')
-const { dataDir } = require('../config')
+const { dataDir } = require('../../shared/config')
 const torches = require('../skills/torches')
 const bed = require('../skills/bed')
 const portalRoom = require('../skills/portalroom')
