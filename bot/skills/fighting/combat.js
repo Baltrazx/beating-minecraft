@@ -1,8 +1,8 @@
 const { Vec3 } = require('vec3')
-const { goto, tryGoto } = require('./move')
-const { best, equip } = require('./inventory')
-const stats = require('../brain/stats')
-const { onLedge } = require('./footing')
+const { goto, tryGoto } = require('../moving/move')
+const { best, equip } = require('../crafting/inventory')
+const stats = require('../../records/stats')
+const { onLedge } = require('../moving/footing')
 
 const HOSTILE = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'bogged', 'creeper', 'spider',
   'cave_spider', 'witch', 'slime', 'magma_cube', 'zombie_villager', 'pillager', 'vindicator', 'silverfish',

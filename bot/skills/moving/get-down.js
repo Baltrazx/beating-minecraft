@@ -1,8 +1,8 @@
 // On top of a jungle tree, a pillar or a cliff needle the pathfinder finds no way at all, and
 // every trip ends where it began. Then get down by hand, along vines and in short drops.
-const { dig, pickup } = require('./dig')
+const { dig, pickup } = require('../gathering/dig')
 const { explore } = require('./move')
-const { center } = require('./shelter')
+const { center } = require('../building/shelter')
 
 const solid = (b) => b?.boundingBox === 'block'
 const harmful = (b) => !b || /lava|fire|magma|cactus|powder_snow|sweet_berry/.test(b.name)

@@ -2,9 +2,9 @@
 // new world forgets). A remembered spot only makes things more expensive, never impossible, and it
 // fades with time, so the bot cannot wall itself in.
 const { Vec3 } = require('vec3')
-const log = require('./log')
-const memory = require('./memory')
-const stats = require('./stats')
+const log = require('../records/log')
+const memory = require('../records/memory')
+const stats = require('../records/stats')
 
 const MAX = 20
 const MINUTE = 60000
@@ -71,7 +71,7 @@ function record ({ pos, dimension, kind, message, activity }) {
 
 // whatever killed an unarmed, naked bot is no reason to shun the place once it is equipped
 function weak (ctx) {
-  const { weapon, armorPieces } = require('../skills/combat') // combat depends on move, move on this file
+  const { weapon, armorPieces } = require('../skills/fighting/combat') // combat depends on move, move on this file
   return !weapon(ctx) || armorPieces(ctx) < 2 || ctx.bot.health < 10
 }
 

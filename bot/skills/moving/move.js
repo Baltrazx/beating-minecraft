@@ -1,8 +1,8 @@
 const { Vec3 } = require('vec3')
-const { breather } = require('./breathe')
-const danger = require('../brain/danger')
-const drops = require('./drops')
-const scaffold = require('./scaffold')
+const { breather } = require('../surviving/breathe')
+const danger = require('../../brain/danger')
+const drops = require('./water-drops')
+const scaffold = require('../building/scaffold')
 const Move = require('mineflayer-pathfinder/lib/move')
 
 // Get off a spot the pathfinder cannot leave: walk to the middle of this block, else hop to a neighbour.
@@ -260,7 +260,7 @@ async function surface (ctx) {
     // only if the handle is in the inventory already: there are no trees down here
     const wood = ctx.count('stick') >= 2 || ctx.count(/_planks$/) >= 2 || ctx.count(/_log$/) > 0
     if (!ctx.item(/_pickaxe$/) && wood && ctx.count(['cobblestone', 'cobbled_deepslate']) >= 3) {
-      const { craft } = require('./craft') // craft depends on this file
+      const { craft } = require('../crafting/craft') // craft depends on this file
       await craft(ctx, 'stone_pickaxe').catch((err) => {
         if (err instanceof ctx.Abort) throw err
       })

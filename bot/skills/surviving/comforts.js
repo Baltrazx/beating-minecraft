@@ -1,10 +1,10 @@
 // The comforts of a long life: bed, torches, chests, fresh tools. Everything here is optional and
 // happens between the steps of a goal; a failure is noted and never stops the goal itself.
 const bed = require('./bed')
-const torches = require('./torches')
-const durability = require('./durability')
-const { loot } = require('./loot')
-const { onLedge } = require('./footing')
+const torches = require('../building/torches')
+const durability = require('../crafting/durability')
+const { loot } = require('../gathering/loot')
+const { onLedge } = require('../moving/footing')
 
 // stages in the Overworld that can bear an interruption; not while the portal is being built
 const ROAMING = ['wood', 'stone', 'food', 'iron', 'goldboots', 'armor', 'diamonds', 'eyes', 'stronghold', 'archery']

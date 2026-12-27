@@ -4,9 +4,9 @@ const fs = require('fs')
 const path = require('path')
 const { Vec3 } = require('vec3')
 const { dataDir } = require('../../shared/config')
-const log = require('./log')
-const stats = require('./stats')
-const memory = require('./memory')
+const log = require('../records/log')
+const stats = require('../records/stats')
+const memory = require('../records/memory')
 
 const MINUTE = 60000
 const YOUNG = 8 * MINUTE // only worlds younger than this are judged

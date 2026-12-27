@@ -110,7 +110,7 @@ written to `data/failures/` (the terrain around, start, goal, rules, what happen
 ## Ghasts
 
 The walk takes no notice of ghasts: it plans, bridges and jumps as ever. A fireball is hit back
-(`bot/skills/fireball.js`, on in the Nether stages). The blow is given with a look at the ghast that
+(`bot/skills/fighting/fireball.js`, on in the Nether stages). The blow is given with a look at the ghast that
 only the server hears, so the bot's own view and controls are not touched.
 
 ## Speed

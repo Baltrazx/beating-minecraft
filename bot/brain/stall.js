@@ -4,8 +4,8 @@
 const fs = require('fs')
 const path = require('path')
 const { dataDir } = require('../../shared/config')
-const log = require('./log')
-const history = require('./history')
+const log = require('../records/log')
+const history = require('../records/history')
 
 const MINUTE = 60000
 const LIMIT = 10 * MINUTE
@@ -212,7 +212,7 @@ async function handle (ctx, goal) {
   if (ctx.dimension() === 'end') return
   log.think('Moving somewhere else')
   ctx.memory.set('heading', Math.random() * Math.PI * 2)
-  const { explore } = require('../skills/move') // late: the skills build on the brain
+  const { explore } = require('../skills/moving/move') // late: the skills build on the brain
   const distance = Math.min(96 * times, 256)
   for (let walked = 0; walked < distance; walked += 64) {
     await ctx.checkpoint()

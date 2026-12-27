@@ -1,7 +1,7 @@
 const { Vec3 } = require('vec3')
-const { goto, NEIGHBOURS } = require('./move')
-const { equip } = require('./inventory')
-const { dig } = require('./dig')
+const { goto, NEIGHBOURS } = require('../moving/move')
+const { equip } = require('../crafting/inventory')
+const { dig } = require('../gathering/dig')
 
 const isFree = (b) => b && (b.boundingBox === 'empty') && b.name !== 'lava'
 // a right click on these opens or uses them instead of placing

@@ -9,7 +9,7 @@ A fixed planner makes the decisions. Watch it at https://mc.baltraz.dev (view on
 | Folder | Purpose |
 |---|---|
 | `bot/` | The bot itself; `index.js` starts it, `config.js` |
-| `bot/bot.js` | Connection, automatic reconnect, death |
+| `bot/session.js` | Connection, automatic reconnect, death |
 | `bot/brain/` | Planner, memory (`data/state.json`), thought log |
 | `bot/skills/` | Abilities: moving, mining, crafting, smelting, eating, fighting, building |
 | `bot/goals/` | The stages in order |

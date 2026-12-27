@@ -64,7 +64,7 @@ const carried = (ctx) => ctx.bot.inventory.slots.filter(Boolean)
 
 // What the running goal still needs itself is not to be used up under its hands.
 function reserved (ctx, material) {
-  const o = require('../goals/overworld') // the goals build on the skills
+  const o = require('../../goals/overworld') // the goals build on the skills
   if (material === 'iron' && ctx.goalId === 'iron') return o.ironNeeded(ctx)
   if (material === 'iron' && ctx.goalId === 'armor') {
     return Object.entries(o.ARMOR).reduce((sum, [piece, n]) => sum + (o.hasArmor(ctx, piece) ? 0 : n), 0)
@@ -131,7 +131,7 @@ async function gather (ctx) {
   const ingots = () => ctx.count('iron_ingot')
   if (ctx.count(MATERIAL.stone) >= stone && ingots() >= iron) return
   ctx.gathered = Date.now()
-  const { collect } = require('./dig')
+  const { collect } = require('../gathering/dig')
   if (ctx.count(MATERIAL.stone) < stone) {
     await collect(ctx, ['stone', 'cobblestone', 'deepslate'], MATERIAL.stone, stone, { nearby: true, maxSeconds: 90 })
   }

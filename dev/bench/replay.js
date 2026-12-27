@@ -124,8 +124,8 @@ function boxes (record) {
 async function inWorld () {
   process.env.PATHFINDER_RECORD = 'off'
   const { send } = require('../server-console')
-  const { createContext } = require('../../bot/skills/context')
-  const { goto } = require('../../bot/skills/move')
+  const { createContext } = require('../../bot/context')
+  const { goto } = require('../../bot/skills/moving/move')
   const { join, sleep } = require('./run')
   const [ox, oz] = value('at', '100000,100000').split(',').map(Number)
   const bot = await join('new', 'Replay')
@@ -172,7 +172,7 @@ async function inWorld () {
     else if (data.type !== 'GoalY') data.args[2] += dz
     const ctx = createContext(bot)
     // the reflexes of the game against drowning, lava and fire
-    require('../../bot/skills/hazards').install(ctx)
+    require('../../bot/skills/surviving/hazards').install(ctx)
     const goal = data.type === 'GoalLookAtBlock' ? null : goals.revive(data, null)
     if (!goal) continue
     let damage = 0

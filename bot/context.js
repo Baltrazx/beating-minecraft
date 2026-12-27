@@ -1,22 +1,22 @@
 // Shared state of the current bot session.
 const { Movements, goals } = require('mineflayer-pathfinder')
-const log = require('../brain/log')
-const memory = require('../brain/memory')
-const { fixSwimming } = require('./swimming')
-const { tuneWalking } = require('./walking')
-const { fixDigSpeeds } = require('./mining')
-const { patientPlacing } = require('./placing')
-const { createMlg } = require('./mlg')
-const drops = require('./drops')
-const ownPath = require('../../pathfinder/plugin')
-const { fastFind } = require('./findblocks')
+const log = require('./records/log')
+const memory = require('./records/memory')
+const { fixSwimming } = require('./old-pathfinder/swimming')
+const { tuneWalking } = require('./old-pathfinder/walking')
+const { fixDigSpeeds } = require('./fixes/dig-speeds')
+const { patientPlacing } = require('./fixes/placing')
+const { createMlg } = require('./skills/moving/water-bucket')
+const drops = require('./skills/moving/water-drops')
+const ownPath = require('../pathfinder/plugin')
+const { fastFind } = require('./fixes/find-blocks')
 
 class Abort extends Error {}
 // ends one attempt at a goal, not the life: everything that lets an Abort through lets this through
 class Stall extends Abort {}
 
 function createContext (bot) {
-  require('../../web-viewer/publish').attach(bot) // shows up on the test arena page
+  require('../web-viewer/publish').attach(bot) // shows up on the test arena page
   const mcData = require('minecraft-data')(bot.version)
   fixDigSpeeds(bot.registry)
   fastFind(bot) // mineflayer's findBlocks holds the loop up for seconds

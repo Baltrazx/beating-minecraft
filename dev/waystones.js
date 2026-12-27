@@ -33,9 +33,9 @@ bot.once('spawn', async () => {
   try {
     await bot.waitForChunksToLoad()
     bot.loadPlugin(require('../pathfinder/plugin').plugin)
-    bot.loadPlugin(require('../bot/skills/sight'))
-    bot.loadPlugin(require('../bot/skills/combat').armed)
-    require('../bot/skills/context').createContext(bot)
+    bot.loadPlugin(require('../bot/fixes/sight'))
+    bot.loadPlugin(require('../bot/skills/fighting/combat').armed)
+    require('../bot/context').createContext(bot)
     await command('gamemode survival', 'clear Beater', 'tp Beater 0 -60 400', 'waystones reset Beater')
     await sleep(600)
     await command('fill -6 -60 394 40 -55 406 air', 'setblock 2 -60 402 crafting_table', 'give Beater stone_bricks 12', 'give Beater waystones:warp_stone 2', 'xp set Beater 30 levels')

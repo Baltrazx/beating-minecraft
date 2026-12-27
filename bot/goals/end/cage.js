@@ -3,9 +3,9 @@
 // takes the column down again and shoots from far away like at the others. The crystal itself is
 // never touched: it explodes, and that must not happen anywhere near the bot.
 const { Vec3 } = require('vec3')
-const { tryGoto } = require('../skills/move')
-const { collect } = require('../skills/dig')
-const { equip, best } = require('../skills/inventory')
+const { tryGoto } = require('../../skills/moving/move')
+const { collect } = require('../../skills/gathering/dig')
+const { equip, best } = require('../../skills/crafting/inventory')
 
 // end stone and obsidian stand up to the dragon's wings, cobblestone does not
 const BLOCKS = ['end_stone', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'blackstone', 'basalt', 'dirt']

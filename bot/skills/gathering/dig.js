@@ -1,10 +1,10 @@
-const { getAir, goto, tryGoto, explore, NEIGHBOURS } = require('./move')
-const { tossJunk, unwanted } = require('./inventory')
+const { getAir, goto, tryGoto, explore, NEIGHBOURS } = require('../moving/move')
+const { tossJunk, unwanted } = require('../crafting/inventory')
 
 const { LOGS } = require('./logs')
-const { onLedge } = require('./footing')
-const { headWet } = require('./breathe')
-const danger = require('../brain/danger')
+const { onLedge } = require('../moving/footing')
+const { headWet } = require('../surviving/breathe')
+const danger = require('../../brain/danger')
 
 const key = (p) => `${p.x},${p.y},${p.z}`
 
@@ -37,7 +37,7 @@ async function ensureTool (ctx, block) {
   // Making a pickaxe may need room for the table, and digging that room must not ask for a
   // pickaxe again: then it is done by hand.
   if (able() || ctx.tooling) return
-  const { craft } = require('./craft') // craft depends on this file
+  const { craft } = require('../crafting/craft') // craft depends on this file
   ctx.tooling = true
   try {
     const fits = (name) => tools[mcData.itemsByName[name].id]
@@ -138,9 +138,9 @@ const MINING = new Set(['iron', 'armor', 'diamonds', 'goldboots'])
 function checkFood (ctx) {
   if (!MINING.has(ctx.goalId) || ctx.dimension() !== 'overworld') return
   // loaded late: the goals build on the skills
-  const { foodCount, FOOD_LOW } = require('../goals/overworld')
-  const food = require('../goals').find((g) => g.id === 'food')
-  if (foodCount(ctx) >= FOOD_LOW || food.defer(ctx) || require('../brain/stall').deferred('food')) return
+  const { foodCount, FOOD_LOW } = require('../../goals/overworld')
+  const food = require('../../goals').find((g) => g.id === 'food')
+  if (foodCount(ctx) >= FOOD_LOW || food.defer(ctx) || require('../../brain/stall').deferred('food')) return
   throw Object.assign(new Error('Almost out of food'), { hungry: true })
 }
 
@@ -153,7 +153,7 @@ async function collect (ctx, blocks, drops, count, { depth, maxSeconds = 900, ne
   let heading = Math.floor(Math.random() * 4)
   let failures = 0
   let blocked = 0
-  const { roam } = require('./perch') // perch depends on this file
+  const { roam } = require('../moving/get-down') // perch depends on this file
   // nothing in sight here: each further trip goes farther
   let empty = 0
   const onward = () => roam(ctx, Math.min(64 + 32 * empty++, 160))

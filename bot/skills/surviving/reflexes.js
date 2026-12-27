@@ -1,12 +1,12 @@
-const { equipArmor, equip } = require('./inventory')
-const { skyHeight, tryGoto } = require('./move')
-const stats = require('../brain/stats')
-const { HOSTILE, ARCHERS, attack, flee, weapon, threats, fusing, hasShield, armorPieces, release, raise, blocking, crowded, atThroat } = require('./combat')
+const { equipArmor, equip } = require('../crafting/inventory')
+const { skyHeight, tryGoto } = require('../moving/move')
+const stats = require('../../records/stats')
+const { HOSTILE, ARCHERS, attack, flee, weapon, threats, fusing, hasShield, armorPieces, release, raise, blocking, crowded, atThroat } = require('../fighting/combat')
 const hazards = require('./hazards')
-const shelter = require('./shelter')
-const { onLedge } = require('./footing')
-const { grabDiamonds } = require('./diamonds')
-const extras = require('./extras')
+const shelter = require('../building/shelter')
+const { onLedge } = require('../moving/footing')
+const { grabDiamonds } = require('../gathering/diamonds')
+const extras = require('./comforts')
 
 const FOODS = ['cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken', 'cooked_salmon',
   'cooked_cod', 'cooked_rabbit', 'bread', 'baked_potato', 'golden_carrot', 'apple', 'carrot',
@@ -140,7 +140,7 @@ async function refill (ctx) {
   ctx.refilled = Date.now()
   ctx.refilling = true
   try {
-    await require('../goals/overworld').fillWater(ctx, { nearby: 4 }) // lazy: overworld depends on this file
+    await require('../../goals/overworld').fillWater(ctx, { nearby: 4 }) // lazy: overworld depends on this file
   } catch (err) {
     if (err instanceof ctx.Abort) throw err
   } finally {

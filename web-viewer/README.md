@@ -17,14 +17,14 @@ columns the server sends back; anything else is thrown away.
 
 ## Showing a bot
 
-Scripts that use `createContext()` from `bot/skills/context.js` show up on the arena page without
+Scripts that use `createContext()` from `bot/context.js` show up on the arena page without
 doing anything. For any other mineflayer bot add one line:
 
 ```js
 require('<repo>/web-viewer/publish').attach(bot)
 ```
 
-`bot/index.js` reports to the dashboard. `VIEWER=off` switches reporting off; `VIEWER_ARENA_FEED`
+`bot/start.js` reports to the dashboard. `VIEWER=off` switches reporting off; `VIEWER_ARENA_FEED`
 and `VIEWER_DASHBOARD_FEED` change the ports. Without a server running, a bot only tries to
 reconnect now and then.
 

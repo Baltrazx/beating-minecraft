@@ -1,9 +1,9 @@
 // The bot talks about what it is doing in the first person: what it still needs, what for, and what
 // comes after. Everything is worked out from the inventory and the goal list. It speaks when the
 // situation changes, not on every tick.
-const log = require('./log')
-const stats = require('./stats')
-const containers = require('./containers')
+const log = require('../records/log')
+const stats = require('../records/stats')
+const containers = require('../records/containers')
 
 // required late: goals depend on skills that depend on the brain
 const goalList = () => require('../goals')
@@ -43,7 +43,7 @@ const IRON = ['iron_ingot', 'raw_iron']
 const NEEDS = {
   wood (ctx) {
     const { WOOD_PLANKS, isPlank } = overworld()
-    const { LOGS } = require('../skills/craft')
+    const { LOGS } = require('../skills/crafting/craft')
     const missing = Math.max(0, Math.ceil((WOOD_PLANKS - ctx.count(isPlank) - ctx.count(LOGS) * 4) / 4))
     return { missing, need: `${missing} more ${plural(missing, 'log')} for a pickaxe and a sword`, ready: 'I have enough wood, now I can craft my first tools' }
   },
@@ -107,7 +107,7 @@ const NEEDS = {
   archery (ctx) {
     const arrows = Math.max(0, goalList().ARROWS - ctx.count('arrow'))
     const wanted = []
-    const bow = require('../skills/inventory').goodBow(ctx)
+    const bow = require('../skills/crafting/inventory').goodBow(ctx)
     if (!bow) wanted.push('a bow')
     if (arrows) wanted.push(`${arrows} more ${plural(arrows, 'arrow')}`)
     return { missing: arrows + (bow ? 0 : 1), need: `${list(wanted)} from a village fletcher`, ready: 'My bow and arrows are ready' }
@@ -127,7 +127,7 @@ const tool = (ctx, name, label) => have(label, ctx.has(name) ? 1 : 0, 1)
 const COUNTS = {
   wood (ctx) {
     const { WOOD_PLANKS, isPlank } = overworld()
-    const { LOGS } = require('../skills/craft')
+    const { LOGS } = require('../skills/crafting/craft')
     return [have('Wood, in planks', ctx.count(isPlank) + ctx.count(LOGS) * 4, WOOD_PLANKS), tool(ctx, 'wooden_pickaxe', 'Wooden pickaxe')]
   },
   stone (ctx) {
@@ -165,8 +165,8 @@ const COUNTS = {
   pearls: (ctx) => [have('Ender pearls', ctx.count(['ender_pearl', 'ender_eye']), goalList().EYE_PARTS)],
   eyes: (ctx) => [have('Eyes of ender', ctx.count('ender_eye'), goalList().EYE_PARTS)],
   stronghold: () => [],
-  archery: (ctx) => [have('Bow', require('../skills/inventory').goodBow(ctx) ? 1 : 0, 1), have('Arrows', ctx.count('arrow'), goalList().ARROWS),
-    ...(ctx.count('emerald') ? [have('Emeralds', ctx.count('emerald'), Math.ceil(Math.max(0, goalList().ARROWS - ctx.count('arrow')) / 16) + (require('../skills/inventory').goodBow(ctx) ? 0 : 2))] : [])],
+  archery: (ctx) => [have('Bow', require('../skills/crafting/inventory').goodBow(ctx) ? 1 : 0, 1), have('Arrows', ctx.count('arrow'), goalList().ARROWS),
+    ...(ctx.count('emerald') ? [have('Emeralds', ctx.count('emerald'), Math.ceil(Math.max(0, goalList().ARROWS - ctx.count('arrow')) / 16) + (require('../skills/crafting/inventory').goodBow(ctx) ? 0 : 2))] : [])],
   provisions (ctx) {
     const { PREY, foodCount } = overworld()
     return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), goalList().PROVISIONS)]

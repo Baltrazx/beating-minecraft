@@ -8,8 +8,8 @@ const mineflayer = require('mineflayer')
 const { pathfinder } = require('mineflayer-pathfinder')
 const config = require('../shared/config')
 const goals = require('../bot/goals')
-const { createContext } = require('../bot/skills/context')
-const survival = require('../bot/skills/survival')
+const { createContext } = require('../bot/context')
+const survival = require('../bot/skills/surviving/reflexes')
 
 const goal = goals.find((g) => g.id === process.argv[2])
 if (!goal) {
@@ -21,9 +21,9 @@ const bot = mineflayer.createBot({ host: config.host, port: config.port, usernam
 const ownPath = require('../pathfinder/plugin')
 bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
 // the same additions to the bot as in bot.js
-bot.loadPlugin(require('../bot/skills/sight'))
-bot.loadPlugin(require('../bot/skills/combat').armed)
-require('../bot/skills/boat').trackVehicle(bot)
+bot.loadPlugin(require('../bot/fixes/sight'))
+bot.loadPlugin(require('../bot/skills/fighting/combat').armed)
+require('../bot/skills/moving/boat').trackVehicle(bot)
 bot.once('spawn', async () => {
   await bot.waitForChunksToLoad()
   const ctx = createContext(bot)

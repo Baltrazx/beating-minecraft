@@ -329,7 +329,7 @@ function createMlg (ctx) {
     if (!allowed() || busy || bot.entity.isInWater) return false
     if (!await until(() => bot.entity.onGround, 2000)) return false
     const { goto } = require('./move')
-    const { center } = require('./shelter')
+    const { center } = require('../building/shelter')
     const here = bot.entity.position
     const list = edges(radius)
       .filter((e) => e.drop > minDrop && (e.water || bucket()))

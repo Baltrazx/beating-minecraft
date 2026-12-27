@@ -123,7 +123,7 @@ async function jump (ctx, drop) {
   if (!landing(bot, drop.cell, drop.side)) ctx.blacklist.add(`drop${drop.cell}${drop.side}`)
   if (!ready()) return refuse()
   await bot.equip(bot.inventory.items().find((i) => i.name === 'water_bucket'), 'hand') // into the hotbar
-  const { center } = require('./shelter') // shelter depends on the walking, which depends on this file
+  const { center } = require('../building/shelter') // shelter depends on the walking, which depends on this file
   await center(ctx)
   if (!await until(ctx, () => bot.entity.onGround, 1000) || !ready()) return refuse()
   const health = bot.health

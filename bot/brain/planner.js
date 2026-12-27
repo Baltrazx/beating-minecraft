@@ -1,16 +1,16 @@
 const EventEmitter = require('events')
 const goalList = require('../goals')
-const extras = require('../skills/extras')
+const extras = require('../skills/surviving/comforts')
 const commentary = require('./commentary')
 const danger = require('./danger')
 const stall = require('./stall')
 const { Vec3 } = require('vec3')
-const { explore, tryGoto, skyHeight } = require('../skills/move')
-const { pickup, collect } = require('../skills/dig')
-const { FOODS } = require('../skills/survival')
+const { explore, tryGoto, skyHeight } = require('../skills/moving/move')
+const { pickup, collect } = require('../skills/gathering/dig')
+const { FOODS } = require('../skills/surviving/reflexes')
 const { keepWater } = require('../goals/overworld')
-const { LOGS, isLog } = require('../skills/craft')
-const { HOSTILE, weapon, armorPieces } = require('../skills/combat')
+const { LOGS, isLog } = require('../skills/crafting/craft')
+const { HOSTILE, weapon, armorPieces } = require('../skills/fighting/combat')
 
 // Dropped items disappear after five minutes, so go and fetch them first.
 async function recover (ctx) {

@@ -1,4 +1,4 @@
-// Past runs for the dashboard, read from the files the bot writes (bot/brain/history.js).
+// Past runs for the dashboard, read from the files the bot writes (bot/records/history.js).
 const fs = require('fs')
 const path = require('path')
 const { dataDir } = require('../../shared/config')

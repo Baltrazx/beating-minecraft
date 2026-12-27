@@ -1,7 +1,7 @@
 // A few torches where the bot works in the dark: mines, caves, and work sites at night.
 const { Vec3 } = require('vec3')
-const { craft, isPlank, LOGS } = require('./craft')
-const { skyHeight } = require('./move')
+const { craft, isPlank, LOGS } = require('../crafting/craft')
+const { skyHeight } = require('../moving/move')
 
 const STOCK = 12
 const SPACING = 11 // no second torch within this range

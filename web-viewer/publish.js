@@ -4,7 +4,7 @@
 //
 //   require('<repo>/web-viewer/publish').attach(bot)   shows a bot on the test arena page
 //
-// createContext() (bot/skills/context.js) already does this, so test scripts need nothing.
+// createContext() (bot/context.js) already does this, so test scripts need nothing.
 // Without a running viewer server this does next to nothing. VIEWER=off switches it off.
 const net = require('net')
 const util = require('util')
@@ -281,7 +281,7 @@ function createPublisher (port, role) {
     hello()
     link.send({ t: 'map', reset: true })
     for (const map of maps.values()) map.dirty = true
-    const log = require(bot_('brain/log'))
+    const log = require(bot_('records/log'))
     if (log.entries.length) link.send({ t: 'thoughts', list: log.entries.slice(-100).map(visible) })
     if (events.length) link.send({ t: 'events', list: events })
     lastDebug = ''
@@ -357,7 +357,7 @@ function createPublisher (port, role) {
   }
 
   function visible (entry) {
-    return { time: entry.time, level: entry.level, text: require(bot_('brain/history')).clean(entry.text) }
+    return { time: entry.time, level: entry.level, text: require(bot_('records/history')).clean(entry.text) }
   }
   const thought = (entry) => link.up && link.send({ t: 'thought', entry: visible(entry) })
 
@@ -532,7 +532,7 @@ function createPublisher (port, role) {
   }
 
   function containers (history) {
-    const known = loaded('brain/containers')
+    const known = loaded('records/containers')
     if (!known || !bot?.entity) return []
     const slot = (i) => history.slot(bot, i)
     return known.list(bot).map((c) => ({
@@ -588,7 +588,7 @@ function createPublisher (port, role) {
 
   function readTrades (packet) {
     const Item = require('prismarine-item')(bot.registry)
-    const history = require(bot_('brain/history'))
+    const history = require(bot_('records/history'))
     const item = (raw) => raw ? history.slot(bot, Item.fromNotch(raw)) : null
     trades = {
       window: packet.windowId,
@@ -625,7 +625,7 @@ function createPublisher (port, role) {
       lastGoal = current
       goalSince = Date.now()
     }
-    const history = require(bot_('brain/history'))
+    const history = require(bot_('records/history'))
     let s = { online: false }
     if (bot?.entity && bot.game?.dimension) {
       const p = bot.entity.position
@@ -658,7 +658,7 @@ function createPublisher (port, role) {
       }
     }
     if (role === 'main') {
-      const stats = loaded('brain/stats')?.stats
+      const stats = loaded('records/stats')?.stats
       const planner = loaded('brain/planner')
       const resetting = session?.resetting
       s.resetting = resetting ? { text: history.clean(resetting.text), since: resetting.since } : null
@@ -679,8 +679,8 @@ function createPublisher (port, role) {
   // the dashboard's slower numbers
   function slow () {
     if (role !== 'main' || !link.up) return
-    const history = require(bot_('brain/history'))
-    const stats = loaded('brain/stats')?.stats
+    const history = require(bot_('records/history'))
+    const stats = loaded('records/stats')?.stats
     const send = (name, value) => {
       const text = JSON.stringify(value)
       if (lastInfo[name] === text) return
@@ -856,7 +856,7 @@ let watchingLog = false
 function watchLog () {
   if (watchingLog) return
   watchingLog = true
-  require(bot_('brain/log')).on('entry', (entry) => publishers.forEach((p) => p.thought(entry)))
+  require(bot_('records/log')).on('entry', (entry) => publishers.forEach((p) => p.thought(entry)))
 }
 
 // Show a bot on the test arena page.

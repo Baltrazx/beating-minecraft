@@ -1,10 +1,10 @@
 // Chests found on the way (village, ruins, shipwreck on the shore): take what helps. No detours,
 // and nothing that guards its chest with more than it is worth.
-const { tryGoto, NEIGHBOURS } = require('./move')
+const { tryGoto, NEIGHBOURS } = require('../moving/move')
 const { dig, pickup, touchesLava } = require('./dig')
-const { threats } = require('./combat')
-const { equipArmor } = require('./inventory')
-const stats = require('../brain/stats')
+const { threats } = require('../fighting/combat')
+const { equipArmor } = require('../crafting/inventory')
+const stats = require('../../records/stats')
 
 const RANGE = 14
 const BED = /_bed$/

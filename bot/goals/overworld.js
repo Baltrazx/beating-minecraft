@@ -1,13 +1,13 @@
-const { craft, packUpTable, ensurePlanks, isPlank, LOGS: LOGS_ANY } = require('../skills/craft')
-const { collect, pickup, dig } = require('../skills/dig')
-const { smelt } = require('../skills/smelt')
-const { attack, weapon } = require('../skills/combat')
-const { explore, tryGoto, near } = require('../skills/move')
-const { equip } = require('../skills/inventory')
-const { placeNearby } = require('../skills/build')
-const { roam } = require('../skills/perch')
-const { FOODS } = require('../skills/survival')
-const durability = require('../skills/durability')
+const { craft, packUpTable, ensurePlanks, isPlank, LOGS: LOGS_ANY } = require('../skills/crafting/craft')
+const { collect, pickup, dig } = require('../skills/gathering/dig')
+const { smelt } = require('../skills/crafting/smelt')
+const { attack, weapon } = require('../skills/fighting/combat')
+const { explore, tryGoto, near } = require('../skills/moving/move')
+const { equip } = require('../skills/crafting/inventory')
+const { placeNearby } = require('../skills/building/build')
+const { roam } = require('../skills/moving/get-down')
+const { FOODS } = require('../skills/surviving/reflexes')
+const durability = require('../skills/crafting/durability')
 
 const STONE = [['stone', 'cobblestone', 'deepslate'], ['cobblestone', 'cobbled_deepslate']]
 const IRON = ['iron_ore', 'deepslate_iron_ore']

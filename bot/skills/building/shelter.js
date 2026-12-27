@@ -1,7 +1,7 @@
 // Dig three blocks straight down and close the lid: nothing can reach the bot in there.
 const { Vec3 } = require('vec3')
-const { equip } = require('./inventory')
-const { equipFor } = require('./dig')
+const { equip } = require('../crafting/inventory')
+const { equipFor } = require('../gathering/dig')
 
 const LID = ['dirt', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'granite', 'diorite', 'andesite', 'tuff', 'stone']
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map((v) => new Vec3(...v))

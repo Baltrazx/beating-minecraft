@@ -1,8 +1,8 @@
 // Diamonds that are in sight on the way, whatever the bot is busy with, and what to make of them.
 const { dig, pickup, touchesLava } = require('./dig')
-const { craft, packUpTable } = require('./craft')
-const { tryGoto, NEIGHBOURS } = require('./move')
-const { equipArmor } = require('./inventory')
+const { craft, packUpTable } = require('../crafting/craft')
+const { tryGoto, NEIGHBOURS } = require('../moving/move')
+const { equipArmor } = require('../crafting/inventory')
 
 const ORE = ['diamond_ore', 'deepslate_diamond_ore']
 const RANGE = 14

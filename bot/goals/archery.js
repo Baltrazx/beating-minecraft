@@ -3,13 +3,13 @@
 // A fletcher is made where there is none: a fletching table next to a villager without work. As
 // long as nothing has been traded, breaking the table and putting it back gives new offers.
 const { Vec3 } = require('vec3')
-const { tryGoto, surface } = require('../skills/move')
-const { collect, pickup, dig } = require('../skills/dig')
-const { craft, ensureSticks, packUpTable, LOGS, isLog, isPlank } = require('../skills/craft')
-const { placeAt, placeNearby, isFree } = require('../skills/build')
-const { makeRoom, goodBow } = require('../skills/inventory')
-const { attack } = require('../skills/combat')
-const bed = require('../skills/bed')
+const { tryGoto, surface } = require('../skills/moving/move')
+const { collect, pickup, dig } = require('../skills/gathering/dig')
+const { craft, ensureSticks, packUpTable, LOGS, isLog, isPlank } = require('../skills/crafting/craft')
+const { placeAt, placeNearby, isFree } = require('../skills/building/build')
+const { makeRoom, goodBow } = require('../skills/crafting/inventory')
+const { attack } = require('../skills/fighting/combat')
+const bed = require('../skills/surviving/bed')
 
 // villager professions as the server numbers them
 const UNEMPLOYED = 0
@@ -448,7 +448,7 @@ async function ownBow (ctx) {
     await ctx.checkpoint()
     const spider = bot.nearestEntity((x) => x.name === 'spider' && !ctx.blacklist.has(x.id) && x.position.distanceTo(bot.entity.position) < 48)
     if (!spider) {
-      const { explore } = require('../skills/move')
+      const { explore } = require('../skills/moving/move')
       ctx.think('Looking for spiders for a bow')
       await explore(ctx)
       continue

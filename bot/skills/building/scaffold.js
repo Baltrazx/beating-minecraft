@@ -1,6 +1,6 @@
 // Taking down the scaffolding the pathfinder has put up, once the bot is done with it. Breaking
 // the pieces that stand on solid ground brings the whole structure down as items.
-const goals = require('../../pathfinder/goals')
+const goals = require('../../../pathfinder/goals')
 
 const NEAR = 16 // how far the bot walks back for it
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]

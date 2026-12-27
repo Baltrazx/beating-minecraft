@@ -2,7 +2,7 @@
 // that nothing walks in while the bot waits there. The room is always built the same way around
 // the portal: 11 wide, 16 long and 8 high, the entrance at the far end of the stairs.
 const { Vec3 } = require('vec3')
-const { tryGoto, NEIGHBOURS } = require('./move')
+const { tryGoto, NEIGHBOURS } = require('../../skills/moving/move')
 
 const FILL = ['cobblestone', 'cobbled_deepslate', 'deepslate', 'stone', 'netherrack', 'dirt', 'end_stone']
 // walls 5 to the sides and behind the portal, 10 towards the entrance; floor 3 below the frames

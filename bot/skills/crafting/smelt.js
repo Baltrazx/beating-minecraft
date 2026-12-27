@@ -1,8 +1,8 @@
-const { goto } = require('./move')
-const { placeNearby, flooded, getDry } = require('./build')
+const { goto } = require('../moving/move')
+const { placeNearby, flooded, getDry } = require('../building/build')
 const { craft, ensurePlanks, isPlank } = require('./craft')
-const { collect, dig, pickup } = require('./dig')
-const containers = require('../brain/containers')
+const { collect, dig, pickup } = require('../gathering/dig')
+const containers = require('../../records/containers')
 
 async function furnaceBlock (ctx) {
   const { bot, mcData } = ctx

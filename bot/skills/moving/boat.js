@@ -195,7 +195,7 @@ function spotsFrom (bot, feet, y, towards) {
 async function ensureBoat (ctx, length) {
   if (ctx.item(BOAT)) return true
   if (length < WORTH_CRAFTING) return false
-  const { craft, packUpTable } = require('./craft') // craft depends on the walking, which depends on this file
+  const { craft, packUpTable } = require('../crafting/craft') // craft depends on the walking, which depends on this file
   const woods = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak']
   const table = ctx.item('crafting_table') || ctx.bot.findBlock({ matching: ctx.mcData.blocksByName.crafting_table.id, maxDistance: 16 })
   const worth = (wood) => ctx.count(`${wood}_planks`) + 4 * ctx.count([`${wood}_log`, `stripped_${wood}_log`])

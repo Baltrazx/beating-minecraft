@@ -169,7 +169,7 @@ const tests = {
 
   'a fireball is where the server flies it' () {
     // speeds the server told, eight and then ten ticks apart
-    const { ahead } = require('../../bot/skills/fireball')
+    const { ahead } = require('../../bot/skills/fighting/fireball')
     const Vec3 = require('vec3')
     const ball = { pos: new Vec3(0, 0, 0), vel: new Vec3(0.2755, 0, 0) }
     assert(Math.abs(ahead(ball, 8).vel.x - 0.8222) < 0.001, ahead(ball, 8).vel.x)
