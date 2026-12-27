@@ -1,8 +1,8 @@
 // Debug overlays: the planned path, the pathfinder's goal, the block being dug or placed, the
 // attack target and names with HP over the entities.
 const THREE = require('three')
-const { settings } = require('./settings')
-const { nameTag } = require('./entities')
+const { settings } = require('../settings')
+const { nameTag } = require('../entities/entities')
 
 const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1))
 const outline = (color) => {

@@ -1,4 +1,4 @@
-// Lists what the viewer could not show:  node web-viewer/test/check.js
+// Lists what the viewer could not show:  node web-viewer/build/check.js
 //  - block states without any model, or using the plain white stand-in texture
 //  - textures that were not found
 //  - block properties that change nothing in the picture
@@ -59,7 +59,7 @@ for (const block of mcData.blocksArray) {
 }
 
 const mobs = JSON.parse(fs.readFileSync(path.join(assets, 'mobs.json')))
-const source = fs.readFileSync(path.join(__dirname, '..', 'client', 'entities.js'), 'utf8')
+const source = fs.readFileSync(path.join(__dirname, '..', 'client', 'entities', 'entities.js'), 'utf8')
 // the drawings of entities.js, for everything without a model
 const drawn = (name) => /^(item|experience_orb|fishing_bobber|tnt|falling_block|item_frame|glow_item_frame|painting|leash_knot|lightning_bolt)$/.test(name) ||
   /_(boat|raft)$/.test(name) || /^(marker|interaction|area_effect_cloud|block_display|item_display|text_display)$/.test(name) ||

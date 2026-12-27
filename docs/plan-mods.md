@@ -18,10 +18,10 @@ shows its blocks, items and windows, without writing code for that mod.
    mods/connection/plugin.js attach() ── answers the Fabric handshake, keeps the open window
         |
    web-viewer/server/pictures.js ── notices blocks without pictures, builds them in the background
-   web-viewer/build/mods.js ── reads models, textures and window pictures out of the mod jars
+   web-viewer/build/sources/mod-files.js ── reads models, textures and window pictures out of the mod jars
    mods/client-scraping/ ── started by pictures.js, once per set of mods: the real client says how the rest looks
    mods/refine/ ── by hand, optional: Claude says what the slots of a window mean
-   web-viewer/server/modstates.js ── translates block numbers, they change at every server start
+   web-viewer/server/mod-states.js ── translates block numbers, they change at every server start
 ```
 
 The companion is our own small server mod. It asks the running game instead of guessing from the jars, which is
@@ -219,7 +219,7 @@ node mods/test/refine.js           no server and no Claude needed
 node dev/waystones.js             needs the trial server
 MODS=data/modded-server node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
 node web-viewer/test/pictures.js   the build in the background, no server needed
-MODS=data/modded-server node web-viewer/build.js     viewer assets by hand
+MODS=data/modded-server node web-viewer/build/index.js     viewer assets by hand
 ```
 
 After a new mod: restart the server (writes the data) and the bot. The viewer builds the pictures by itself.

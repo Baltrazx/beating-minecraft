@@ -1,7 +1,7 @@
 const { session, start } = require('./bot')
 const viewer = require('../web-viewer/publish')
 
-// the dashboard is a process of its own: node web-viewer/server.js dashboard
+// the dashboard is a process of its own: node web-viewer/server/index.js dashboard
 viewer.session(session)
 start()
 

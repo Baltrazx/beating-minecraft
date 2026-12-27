@@ -2,7 +2,7 @@
 const fs = require('fs')
 const path = require('path')
 const { createCanvas, loadImage } = require('canvas')
-const mods = require('./mods')
+const mods = require('./mod-files')
 
 const data = path.join(path.dirname(require.resolve('minecraft-assets/package.json')), 'minecraft-assets/data')
 

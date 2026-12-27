@@ -13,12 +13,12 @@
     "ws": "^8.23.4"
   },
   "scripts": {
-    "build": "node web-viewer/build.js",
-    "dashboard": "node web-viewer/server.js dashboard",
-    "arena": "node web-viewer/server.js arena",
-    "check:viewer": "node web-viewer/test/check.js",
+    "build": "node web-viewer/build",
+    "dashboard": "node web-viewer/server dashboard",
+    "arena": "node web-viewer/server arena",
+    "check:viewer": "node web-viewer/build/check.js",
     "start": "node bot/index.js",
-    "prestart": "node web-viewer/build.js"
+    "prestart": "node web-viewer/build"
   },
   "repository": {
     "type": "git",

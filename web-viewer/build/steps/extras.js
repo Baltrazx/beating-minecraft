@@ -2,7 +2,7 @@
 const fs = require('fs')
 const path = require('path')
 const { createCanvas, loadImage } = require('canvas')
-const { clientJar } = require('../../shared/client-jar')
+const { clientJar } = require('../../../shared/client-jar')
 
 const FOLDERS = ['entity/player/slim', 'entity/player/wide', 'entity/boat', 'entity/chest_boat', 'entity/creeper', 'entity/equipment/wings', 'entity/banner', 'environment', 'painting']
 

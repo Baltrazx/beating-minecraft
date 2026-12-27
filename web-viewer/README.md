@@ -4,8 +4,8 @@ Two pages, one server program:
 
 | Page | Command | Port | Bots report to |
 |---|---|---|---|
-| Public dashboard (mc.baltraz.dev) | `node web-viewer/server.js dashboard` | 3000 | 3010 |
-| Test arena (testmc.baltraz.dev) | `node web-viewer/server.js arena` | 3001 | 3011 |
+| Public dashboard (mc.baltraz.dev) | `node web-viewer/server/index.js dashboard` | 3000 | 3010 |
+| Test arena (testmc.baltraz.dev) | `node web-viewer/server/index.js arena` | 3001 | 3011 |
 
 ```
 bot process (publish.js) --TCP, localhost--> server.js --HTTP + WebSocket--> browser
@@ -35,7 +35,7 @@ and models (needs the `minecraft-assets` package, and git access to Mojang's `be
 for the mob models). Item models, their display transforms and the textures of held things come
 from the official client jar of the version in `config.json`, downloaded from Mojang once into
 `.cache/`. The default player skins, boat, sky and weather textures are copied from that jar into
-`dist/assets/game` (`build/extras.js`). `node web-viewer/build.js --assets` generates everything again, for example after a
+`dist/assets/game` (`build/extras.js`). `node web-viewer/build/index.js --assets` generates everything again, for example after a
 Minecraft update or a change to `build/blocks.js` or `client/flags.js` (plain `npm run build` keeps the existing assets). `npm run check:viewer` lists block states and entity types without a model or
 texture.
 

@@ -2,8 +2,8 @@
 const fs = require('fs')
 const path = require('path')
 const { createCanvas } = require('canvas')
-const { assets, patch, colorOf, chestSkin } = require('./assets')
-const { note } = require('./missing')
+const { assets, patch, colorOf, chestSkin } = require('../sources/assets')
+const { note } = require('../missing')
 
 const SIZE = 48
 const COLUMNS = 32

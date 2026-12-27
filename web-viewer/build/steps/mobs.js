@@ -6,7 +6,7 @@ const { execFileSync } = require('child_process')
 const { createCanvas } = require('canvas')
 
 const COMMIT = '8f675ac1018d3c170a8cc1027421275c7867ad2b'
-const root = path.join(__dirname, '..', '..')
+const root = path.join(__dirname, '..', '..', '..')
 const source = path.join(root, '.cache', 'bedrock-samples')
 const pack = path.join(source, 'resource_pack')
 
@@ -410,7 +410,7 @@ function build (dist) {
   const animations = poses()
   const out = {}
   fs.mkdirSync(path.join(dist, 'mobs'), { recursive: true })
-  const mcData = require('minecraft-data')(require('../../config.json').version)
+  const mcData = require('minecraft-data')(require('../../../config.json').version)
   // one shape: its bones with the fixed poses of the definition
   const shape = (def, geometry, name, baby) => {
     // a body that is longer than tall in the file lies flat already (most babies')

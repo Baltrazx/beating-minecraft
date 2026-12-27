@@ -98,7 +98,7 @@ assert.deepEqual(guess({ burnTime: 40, stacks: [{}, { item: 'x' }], targets: [{ 
 
 // the viewer: another server's numbers become the ones of the pictures, in all three kinds of sections
 let known = { 'demo:brick': [30000, 1], 'demo:machine': [30001, 2] }
-const { translator, registryFor, UNKNOWN } = require('../../web-viewer/server/modstates')
+const { translator, registryFor, UNKNOWN } = require('../../web-viewer/server/mod-states')
 const layout = { first: 29873, size: 33000, blocks: { 'demo:machine': [29900, 2], 'demo:brick': [29950, 1], 'demo:new': [29960, 1] } }
 const states = translator(layout, known)
 assert.deepEqual([5, 29900, 29901, 29950, 29960].map(states.of), [5, 30001, 30002, 30000, UNKNOWN])
@@ -149,7 +149,7 @@ assert.equal(world.stateAt(0, 0, 0), 29901, "kept in the server's own numbers")
 
 // part of a large picture, moved to the corner of a layer
 const { createCanvas } = require('canvas')
-const { part, cut } = require('../../web-viewer/build/mods')
+const { part, cut } = require('../../web-viewer/build/sources/mod-files')
 const sheet = createCanvas(64, 32)
 sheet.getContext('2d').fillRect(16, 8, 14, 4)
 const found = part(sheet, 'demo:block/x', [[4, 4], [4, 6], [7.5, 6], [7.5, 4]])
@@ -159,7 +159,7 @@ assert(cut(sheet, found.rect).getContext('2d').getImageData(0, 0, 16, 16).data.e
 assert.equal(part(sheet, 'stone', [[0, 0], [1, 1]]), null, "the game's own pictures stay as they were")
 
 // the looks the game told
-const looks = require('../../web-viewer/build/looks')
+const looks = require('../../web-viewer/build/sources/mod-looks')
 assert.equal(looks.block('demo:brick', 0), null, 'its files say it')
 assert.deepEqual(looks.block('demo:machine', 0).drawn, [])
 const [face] = looks.block('demo:machine', 0).faces
@@ -169,14 +169,14 @@ assert.equal(looks.block('demo:machine', 1).drawn[0].color, 0xff0000)
 for (const n of [0, 1, 2, 3]) assert.throws(() => looks.block('demo:bad', n), /bad/)
 assert.equal(looks.item('demo:machine').faces.length, 1)
 assert.equal(looks.item('demo:rope'), null)
-const { shapeOf, limb } = require('../../web-viewer/build/modmobs')
+const { shapeOf, limb } = require('../../web-viewer/build/steps/mod-mobs')
 const crab = shapeOf(looks.mob('demo:crab').root, [64, 32])
 assert.deepEqual(crab.bones.map((b) => b.name), ['root', 'rightleg'], 'nothing hidden')
 assert.deepEqual(crab.bones[1].cubes[0], { origin: [1, 0, 0], size: [2, 4, 0], uv: { north: { uv: [16, 0], uv_size: [16, 16] } } })
 assert.deepEqual(['legFrontRight', 'left_arm', 'head', 'shell'].map(limb), ['leg2', 'leftarm', 'head', null])
 
 // where the slots are in the picture of a window
-const { framesOf } = require('../../web-viewer/build/mods')
+const { framesOf } = require('../../web-viewer/build/sources/mod-files')
 const panel = createCanvas(176, 166)
 const pen = panel.getContext('2d')
 const box = (color, ...at) => { pen.fillStyle = color; pen.fillRect(...at) }

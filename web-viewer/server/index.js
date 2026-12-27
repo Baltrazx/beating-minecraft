@@ -1,6 +1,6 @@
 // The viewer server: receives what bots report (see publish.js) and shows it to browsers.
-//   node web-viewer/server.js dashboard   public page of the main bot (mc.baltraz.dev)
-//   node web-viewer/server.js arena       all bots on the test server (testmc.baltraz.dev)
+//   node web-viewer/server/index.js dashboard   public page of the main bot (mc.baltraz.dev)
+//   node web-viewer/server/index.js arena       all bots on the test server (testmc.baltraz.dev)
 // Strictly view only: bots never read from us. The only thing taken from a browser is the chunk its
 // free camera is at (two integers), which only decides what this server sends back.
 const net = require('net')
@@ -8,13 +8,13 @@ const path = require('path')
 const http = require('http')
 const express = require('express')
 const { WebSocketServer } = require('ws')
-const config = require('../shared/config')
-const { reader } = require('./protocol')
-const World = require('./server/world')
-const records = require('./server/records')
-const skins = require('./server/skins')
-const replays = require('./server/replay')
-const { Pictures } = require('./server/pictures')
+const config = require('../../shared/config')
+const { reader } = require('../protocol')
+const World = require('./world')
+const records = require('./records')
+const skins = require('./skins')
+const replays = require('./replay')
+const { Pictures } = require('./pictures')
 
 const mode = process.argv[2] === 'arena' ? 'arena' : 'dashboard'
 const env = process.env
@@ -25,7 +25,7 @@ const RADIUS = Number(env.VIEW_DISTANCE || (mode === 'arena' ? 5 : config.viewDi
 const MAX_VIEWERS = mode === 'arena' ? 40 : 20
 const MAX_SOCKETS = 600 // two per visible bot plus one per page, only a guard against floods
 const MAX_MAPS = 256
-const dist = path.resolve(env.DIST_DIR || path.join(__dirname, 'dist'))
+const dist = path.resolve(env.DIST_DIR || path.join(__dirname, '..', 'dist'))
 
 const pictures = new Pictures(dist)
 const bots = new Map() // name ('' for the dashboard's bot) -> Bot
@@ -307,7 +307,7 @@ if (mode === 'dashboard') {
     if (!found) return res.status(404).json(null)
     res.sendFile(found, { headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, dotfiles: 'allow' })
   })
-  app.get('/api/insights', (req, res) => res.json({ weakSpots: require('./server/weak')(bots.get('')?.info.weak) }))
+  app.get('/api/insights', (req, res) => res.json({ weakSpots: require('./stuck')(bots.get('')?.info.weak) }))
   app.get('/api/run/:id', (req, res) => {
     const run = records.run(Number(req.params.id))
     if (run) res.json(run)

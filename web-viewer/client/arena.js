@@ -2,7 +2,7 @@
 // all, so there can be any number; only tiles on screen are connected and drawn.
 // Keys: arrows switch bots while one fills the page, Esc leaves it; 1/2/3 camera, B, C, O switches.
 const { loadAssets } = require('./assets')
-const { View, createRenderer } = require('./view')
+const { View, createRenderer } = require('./scene/view')
 const { perf } = require('./ui/perf')
 const { el, slots, bubbles, age, stopwatch, DIMENSIONS } = require('./ui/ui')
 const { controls } = require('./ui/controls')
@@ -10,7 +10,7 @@ const { createWindow } = require('./ui/window')
 const { bossBars } = require('./ui/boss')
 const { assetNews } = require('./ui/notice')
 const { settings } = require('./settings')
-const { flyPad } = require('./camera')
+const { flyPad } = require('./scene/camera')
 
 const MODES = { third: '3rd', first: '1st', free: 'Free' }
 const LOOKING = 'Mouse: look · WASD, Space, Shift: fly · Wheel: speed · Esc or F: release'

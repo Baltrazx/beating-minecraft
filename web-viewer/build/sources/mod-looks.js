@@ -2,7 +2,7 @@
 // in the format described in mods/README.md. Whoever wrote it, nothing in it is taken as it is.
 const fs = require('fs')
 const path = require('path')
-const mods = require('../../mods')
+const mods = require('../../../mods')
 
 const MAX = 4096 // faces of one thing
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']

@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 User=baltraz
 WorkingDirectory=/home/baltraz/beating-minecraft
-ExecStart=/usr/bin/node web-viewer/server.js dashboard
+ExecStart=/usr/bin/node web-viewer/server/index.js dashboard
 Restart=always
 RestartSec=10
 MemoryMax=2G

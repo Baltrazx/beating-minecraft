@@ -203,7 +203,7 @@ setTimeout(() => fs.copyFileSync(path.join(folder, 'answer.json'), path.join(fol
     models: [[0, 0, 0, [], 0], [1, 0, 0, [0], 0], [1, 0, 0, [1], 0]],
     variants: [[0], [1], [2]], states: [0, 1, 2], unknown: 2, biomes: [], anim: {}, kinds: [0, 0], masks: [null], open: {}
   }
-  const mesher = require('../client/mesher')(data)
+  const mesher = require('../client/terrain/mesher')(data)
   assert.equal(mesher.single(1).solid.pos[3], 1)
   assert.equal(mesher.single(65535).solid.pos[3], 0)
   assert.equal(mesher.single(3).solid.pos[3], 0)

@@ -3,7 +3,7 @@
 // Shift, and unless unpinned it moves along with the bot.
 const THREE = require('three')
 const { OrbitControls } = require('three/addons/controls/OrbitControls.js')
-const { settings } = require('./settings')
+const { settings } = require('../settings')
 
 const keys = new Set()
 window.addEventListener('keydown', (e) => !e.ctrlKey && !e.metaKey && keys.add(e.code))

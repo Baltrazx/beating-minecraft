@@ -4,9 +4,9 @@
 const fs = require('fs')
 const { createCanvas, loadImage } = require('canvas')
 const path = require('path')
-const { zip } = require('../../shared/client-jar')
-const mods = require('../../mods')
-const { note } = require('./missing')
+const { zip } = require('../../../shared/client-jar')
+const mods = require('../../../mods')
+const { note } = require('../missing')
 
 // jars can hold jars (libraries a mod brings along)
 function open (buffer, out) {
@@ -179,7 +179,7 @@ async function windows (out, blocks) {
     pictures[name] = [file, image.width, image.height, panelWidth(image), framesOf(image)]
   }
   const { folder } = mods.installed ?? {}
-  const meaning = folder ? require('../../mods/refine/store').windows(folder) : {}
+  const meaning = folder ? require('../../../mods/refine/store').windows(folder) : {}
   const file = path.join(out, 'mods.json')
   fs.rmSync(file, { force: true }) // may be a link to the one in use
   fs.writeFileSync(file, JSON.stringify({ key: folder ? mods.keyOf(folder) : '', blocks, windows: pictures, meaning }))

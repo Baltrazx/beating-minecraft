@@ -4,8 +4,8 @@
 // for the situation puts it into a hand, onto the ground or onto a head.
 const THREE = require('three')
 const { cubeGeometry, modelMaterial } = require('./models')
-const { PASSES, blockMaterials, blockGeometry } = require('./materials')
-const { onChange } = require('./changes')
+const { PASSES, blockMaterials, blockGeometry } = require('../terrain/materials')
+const { onChange } = require('../changes')
 
 // ---- geometry ----
 function collector () {

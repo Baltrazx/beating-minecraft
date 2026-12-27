@@ -2,7 +2,7 @@
 // banners, shulker boxes, ...), rebuilt here from their skins. Returns a list of faces:
 //   { points: [topLeft, bottomLeft, bottomRight, topRight] in pixels, texture, rect: [u, v, w, h], uv? }
 // seen from outside. Base models face north; `turn` is the angle around the vertical axis.
-const { colorOf } = require('./assets')
+const { colorOf } = require('../sources/assets')
 
 // corners of each face of a box as seen from outside: top left, bottom left, bottom right, top right
 const CORNERS = {

@@ -2,11 +2,11 @@
 // pictures out of the jars.
 const fs = require('fs')
 const path = require('path')
-const mods = require('../../mods')
-const looks = require('./looks')
-const { assets } = require('./assets')
-const { files, read, sizeOf } = require('./mods')
-const { note } = require('./missing')
+const mods = require('../../../mods')
+const looks = require('../sources/mod-looks')
+const { assets } = require('../sources/assets')
+const { files, read, sizeOf } = require('../sources/mod-files')
+const { note } = require('../missing')
 
 const MAX = 1024 // cubes and bones of one mob
 const number = (n, limit = 4096) => {

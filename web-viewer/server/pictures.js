@@ -24,7 +24,7 @@ const REFINE = process.env.REFINE_AFTER_BUILD === '1'
 
 // events: 'change' there are other pictures, 'building' one starts or ends
 class Pictures extends EventEmitter {
-  constructor (dist, { script = path.join(__dirname, '..', 'build.js'), looks = LOOKS && path.join(__dirname, '..', '..', 'mods', 'client-scraping', 'index.js'), wait = WAIT, refine = REFINE && path.join(__dirname, '..', '..', 'mods', 'refine', 'index.js'), poll = 2000, memory = MEMORY } = {}) {
+  constructor (dist, { script = path.join(__dirname, '..', 'build', 'index.js'), looks = LOOKS && path.join(__dirname, '..', '..', 'mods', 'client-scraping', 'index.js'), wait = WAIT, refine = REFINE && path.join(__dirname, '..', '..', 'mods', 'refine', 'index.js'), poll = 2000, memory = MEMORY } = {}) {
     super()
     this.dist = dist
     this.script = script

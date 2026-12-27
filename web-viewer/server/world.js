@@ -1,7 +1,7 @@
 // A server side copy of what one bot can see, built from the chunk data the bot forwards, and the
 // compact column format the browser gets.
 const zlib = require('zlib')
-const { translator, registryFor } = require('./modstates')
+const { translator, registryFor } = require('./mod-states')
 
 const CHUNK_MESSAGE = 1
 const blockClasses = new Map()

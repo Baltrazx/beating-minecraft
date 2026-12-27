@@ -1,7 +1,7 @@
 // The cinematic camera must never be inside a block and never lose sight of the bot:
 //   node web-viewer/test/cinematic.js
 const assert = require('assert')
-const { Cinematic, free, sight, SHOTS, SHOT_SECONDS } = require('../client/cinematic')
+const { Cinematic, free, sight, SHOTS, SHOT_SECONDS } = require('../client/scene/cinematic')
 
 const worlds = {
   open: (x, y) => y < 64,

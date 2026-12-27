@@ -74,7 +74,7 @@ async function refine ({ folder, mod, kind, limit = 10, again = false, listOnly 
 // The pictures of the windows and what can be measured in them
 async function picturesOf () {
   const { loadImage } = require('canvas')
-  const build = require('../../web-viewer/build/mods')
+  const build = require('../../web-viewer/build/sources/mod-files')
   const out = new Map()
   for (const [type, data] of build.windowPictures()) {
     const image = await loadImage(data)
@@ -96,7 +96,7 @@ async function main () {
   if (listOnly) return
   console.log(`${total.asked} questions, ${total.kept} answers kept, ${total.rejected} refused; ${total.input} tokens in, ${total.output} out, ${Math.round(total.ms / 1000)} s`)
   // open pages take it over like new pictures
-  if (total.kept) execFileSync(process.execPath, [path.join(__dirname, '..', '..', 'web-viewer', 'build.js'), '--windows-only'], { stdio: 'inherit' })
+  if (total.kept) execFileSync(process.execPath, [path.join(__dirname, '..', '..', 'web-viewer', 'build', 'index.js'), '--windows-only'], { stdio: 'inherit' })
 }
 
 if (require.main === module) main().catch((err) => { console.error(`Refining stopped: ${err.message}`); process.exit(1) })

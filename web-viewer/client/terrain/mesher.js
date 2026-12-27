@@ -6,7 +6,7 @@
 //  - blocks buried on all six sides
 // Equal full faces with equal light next to each other are merged into one quad (greedy meshing).
 // Each section also reports which of its sides can see each other, for occlusion culling.
-const { OPAQUE, SELF_CULL, WATER, LAVA, WATERLOGGED, SOLID, LEAVES, BODY } = require('./flags')
+const { OPAQUE, SELF_CULL, WATER, LAVA, WATERLOGGED, SOLID, LEAVES, BODY } = require('../../block-flags')
 
 const NORMALS = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]
 const SHADE = [0.5, 1, 0.8, 0.8, 0.6, 0.6]

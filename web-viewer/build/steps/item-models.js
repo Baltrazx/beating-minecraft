@@ -4,10 +4,10 @@
 const fs = require('fs')
 const path = require('path')
 const { createCanvas, loadImage } = require('canvas')
-const { clientJar } = require('../../shared/client-jar')
-const mods = require('./mods')
-const looks = require('./looks')
-const { checker, note } = require('./missing')
+const { clientJar } = require('../../../shared/client-jar')
+const mods = require('../sources/mod-files')
+const looks = require('../sources/mod-looks')
+const { checker, note } = require('../missing')
 
 const COLUMNS = 64
 const DISPLAYS = ['thirdperson_righthand', 'thirdperson_lefthand', 'firstperson_righthand', 'firstperson_lefthand', 'ground', 'head', 'gui', 'fixed']
