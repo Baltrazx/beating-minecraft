@@ -4,7 +4,7 @@
 // never touched: it explodes, and that must not happen anywhere near the bot.
 const { Vec3 } = require('vec3')
 const { tryGoto } = require('../../skills/moving/move')
-const { collect } = require('../../skills/gathering/dig')
+const { collect } = require('../../skills/gathering/collect')
 const { equip, best } = require('../../skills/crafting/inventory')
 
 // end stone and obsidian stand up to the dragon's wings, cobblestone does not

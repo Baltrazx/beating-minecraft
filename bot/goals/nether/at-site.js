@@ -1,7 +1,7 @@
 // Moving about by hand at the place where the portal is cast.
 const { goto, near } = require('../../skills/moving/move')
 const { dig } = require('../../skills/gathering/dig')
-const { rethrowAbort } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
 const { HORIZONTAL } = require('./cells')
 const { planStep, takeStep } = require('./march')
 

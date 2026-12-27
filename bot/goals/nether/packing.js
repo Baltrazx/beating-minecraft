@@ -1,7 +1,9 @@
 const { craft, packUpTable } = require('../../skills/crafting/craft')
 const { FILLER, tossJunk } = require('../../skills/crafting/inventory')
 const bed = require('../../skills/surviving/bed')
-const { cobble, rethrowAbort, goldBoots, food, foodCount, iron } = require('../overworld')
+const { cobble, goldBoots, food, iron } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
+const { foodCount } = require('../../skills/surviving/food')
 
 // what to have along when going through the portal
 const COOKED_FOOD = 32 // no portal and no trip with less

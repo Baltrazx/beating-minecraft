@@ -6,7 +6,8 @@
 // Nether portal, or instead of a bad world spawn) and is remembered as the home bed.
 const { Vec3 } = require('vec3')
 const { goto, tryGoto, skyHeight, explore } = require('../moving/move')
-const { dig, pickup, collect } = require('../gathering/dig')
+const { dig, pickup } = require('../gathering/dig')
+const { collect } = require('../gathering/collect')
 const { craft, ensurePlanks, packUpTable, isPlank, LOGS } = require('../crafting/craft')
 const { attack, threats } = require('../fighting/combat')
 const { weapon } = require('../crafting/inventory')

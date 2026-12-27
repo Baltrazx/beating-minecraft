@@ -2,7 +2,7 @@
 const { goto } = require('../../skills/moving/move')
 const { equip } = require('../../skills/crafting/inventory')
 const { center } = require('../../skills/moving/footing')
-const { rethrowAbort } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
 const { sees, lavaSources, scoopSpots } = require('./cast-site')
 const { inch } = require('./at-site')
 

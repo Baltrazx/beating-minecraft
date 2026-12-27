@@ -3,13 +3,17 @@
 // A fletcher is made where there is none: a fletching table next to a villager without work. As
 // long as nothing has been traded, breaking the table and putting it back gives new offers.
 const { Vec3 } = require('vec3')
-const { tryGoto, surface } = require('../skills/moving/move')
-const { collect, pickup, dig } = require('../skills/gathering/dig')
+const { tryGoto, surface, explore } = require('../skills/moving/move')
+const { pickup, dig } = require('../skills/gathering/dig')
+const { collect } = require('../skills/gathering/collect')
 const { craft, ensureSticks, packUpTable, LOGS, isLog, isPlank } = require('../skills/crafting/craft')
 const { placeAt, placeNearby, isFree } = require('../skills/building/build')
 const { makeRoom, goodBow } = require('../skills/crafting/inventory')
 const { attack } = require('../skills/fighting/combat')
 const bed = require('../skills/surviving/bed')
+const { toOverworld } = require('./nether')
+const { travelXZ } = require('./end')
+const { ARROWS } = require('./amounts')
 
 // villager professions as the server numbers them
 const UNEMPLOYED = 0
@@ -94,7 +98,6 @@ async function visit (ctx) {
   const [x, z] = village
   const away = () => Math.hypot(x - bot.entity.position.x, z - bot.entity.position.z)
   if (away() > 48) {
-    const { travelXZ } = require('./end') // loaded late: end builds on the goals list
     if (!await travelXZ(ctx, x, z, 'the village')) {
       if (away() > 96) throw new Error('Cannot get to the village')
     }
@@ -312,7 +315,6 @@ async function deal (ctx, window, index, times) {
 }
 
 const wanted = (ctx) => {
-  const { ARROWS } = require('.')
   return Math.max(0, ARROWS - ctx.count('arrow'))
 }
 
@@ -448,7 +450,6 @@ async function ownBow (ctx) {
     await ctx.checkpoint()
     const spider = bot.nearestEntity((x) => x.name === 'spider' && !ctx.blacklist.has(x.id) && x.position.distanceTo(bot.entity.position) < 48)
     if (!spider) {
-      const { explore } = require('../skills/moving/move')
       ctx.think('Looking for spiders for a bow')
       await explore(ctx)
       continue
@@ -477,11 +478,9 @@ async function packUpCamp (ctx) {
 }
 
 async function archery (ctx) {
-  const { toOverworld } = require('./nether')
   await toOverworld(ctx)
   // to be filled up to the brim again (see the goal's done check)
   ctx.memory.set('quiver', false)
-  const { ARROWS } = require('.')
   if (!goodBow(ctx) && (ctx.memory.get('badVillages')?.length || 0) >= VILLAGES_BEFORE_OWN_BOW) {
     // no spiders about: then on to the next village after all
     await ownBow(ctx).catch((err) => {

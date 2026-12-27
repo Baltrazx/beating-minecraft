@@ -2,7 +2,8 @@ const { goto } = require('../moving/move')
 const stats = require('../../records/stats')
 const { makeRoom } = require('./inventory')
 const { placeNearby, flooded, getDry } = require('../building/build')
-const { collect, dig, pickup } = require('../gathering/dig')
+const { dig, pickup } = require('../gathering/dig')
+const { collect } = require('../gathering/collect')
 
 const { LOGS } = require('../gathering/logs')
 const isLog = /_(log|stem)$/

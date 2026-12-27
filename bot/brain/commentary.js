@@ -4,10 +4,11 @@
 const log = require('../records/log')
 const stats = require('../records/stats')
 const containers = require('../records/containers')
-
-// required late: goals depend on skills that depend on the brain
-const goalList = () => require('../goals')
-const overworld = () => require('../goals/overworld')
+const goalList = require('../goals')
+const overworld = require('../goals/overworld')
+const { foodCount } = require('../skills/surviving/food')
+const { goodBow } = require('../skills/crafting/inventory')
+const { LOGS } = require('../skills/crafting/craft')
 
 // how to announce each stage as what comes next
 const NEXT = {
@@ -42,13 +43,12 @@ const IRON = ['iron_ingot', 'raw_iron']
 // there), `need` is what follows "I need", `ready` describes what is left to do.
 const NEEDS = {
   wood (ctx) {
-    const { WOOD_PLANKS, isPlank } = overworld()
-    const { LOGS } = require('../skills/crafting/craft')
+    const { WOOD_PLANKS, isPlank } = overworld
     const missing = Math.max(0, Math.ceil((WOOD_PLANKS - ctx.count(isPlank) - ctx.count(LOGS) * 4) / 4))
     return { missing, need: `${missing} more ${plural(missing, 'log')} for a pickaxe and a sword`, ready: 'I have enough wood, now I can craft my first tools' }
   },
   stone (ctx) {
-    const { STONE_COBBLE } = overworld()
+    const { STONE_COBBLE } = overworld
     const tools = [['stone_pickaxe', 'a pickaxe'], ['stone_sword', 'a sword'], ['stone_axe', 'an axe'], ['stone_shovel', 'a shovel'], ['furnace', 'a furnace']]
       .filter(([name]) => !ctx.has(name)).map(([, label]) => label)
     // nothing left to build means nothing left to gather
@@ -56,7 +56,7 @@ const NEEDS = {
     return { missing, need: `${missing} more cobblestone for ${list(tools)}`, ready: `I have the stone, now I can craft ${list(tools) || 'the rest'}` }
   },
   food (ctx) {
-    const { PREY, FOOD_REFILL, foodCount } = overworld()
+    const { PREY, FOOD_REFILL } = overworld
     const cooked = foodCount(ctx)
     const missing = Math.max(0, FOOD_REFILL - held(ctx, Object.values(PREY)) - cooked)
     return { missing, need: `${missing} more food`, ready: cooked >= FOOD_REFILL ? 'I have enough food now' : 'I have enough meat, it only needs cooking' }
@@ -66,12 +66,12 @@ const NEEDS = {
       .filter(([name]) => !ctx.has(name)).map(([, label]) => label)
     if (ctx.count(['bucket', 'water_bucket', 'lava_bucket']) < 2) gear.push('buckets')
     if (!ctx.has('flint_and_steel')) gear.push('flint and steel')
-    const missing = Math.max(0, overworld().ironNeeded(ctx) - held(ctx, IRON))
+    const missing = Math.max(0, overworld.ironNeeded(ctx) - held(ctx, IRON))
     const rest = !ctx.has('flint_and_steel') && !ctx.count('flint') ? 'I still need flint from gravel for flint and steel' : gear.length ? `I have the iron, now I can make ${list(gear)}` : 'All that is missing is water in my bucket'
     return { missing, need: `${missing} more iron for ${list(gear)}`, ready: rest }
   },
   armor (ctx) {
-    const { ARMOR, SPARE_IRON, hasArmor } = overworld()
+    const { ARMOR, SPARE_IRON, hasArmor } = overworld
     const pieces = Object.keys(ARMOR).filter((p) => !hasArmor(ctx, p))
     const iron = pieces.reduce((n, p) => n + ARMOR[p], SPARE_IRON)
     const missing = pieces.length ? Math.max(0, iron - held(ctx, IRON)) : 0
@@ -94,26 +94,26 @@ const NEEDS = {
     return { missing: tools.length, need: `${list(tools)} for the portal`, ready: 'I have my tools for the portal, now I need lava and water to build it' }
   },
   blaze (ctx) {
-    const { EYE_PARTS, powderFor } = goalList()
+    const { EYE_PARTS, powderFor } = goalList
     const missing = Math.max(0, Math.ceil((EYE_PARTS - powderFor(ctx)) / 2))
     return { missing, need: `${missing} more blaze ${plural(missing, 'rod')} for the eyes of ender`, ready: 'I have enough blaze rods' }
   },
   pearls (ctx) {
-    const missing = Math.max(0, goalList().EYE_PARTS - ctx.count(['ender_pearl', 'ender_eye']))
+    const missing = Math.max(0, goalList.EYE_PARTS - ctx.count(['ender_pearl', 'ender_eye']))
     return { missing, need: `${missing} more ender ${plural(missing, 'pearl')}`, ready: 'I have enough ender pearls' }
   },
   eyes: () => ({ missing: 0, ready: 'I have the ingredients, so I can craft the eyes of ender' }),
   stronghold: () => ({ missing: 0, ready: 'My eyes of ender will show me the way to the stronghold' }),
   archery (ctx) {
-    const arrows = Math.max(0, goalList().ARROWS - ctx.count('arrow'))
+    const arrows = Math.max(0, goalList.ARROWS - ctx.count('arrow'))
     const wanted = []
-    const bow = require('../skills/crafting/inventory').goodBow(ctx)
+    const bow = goodBow(ctx)
     if (!bow) wanted.push('a bow')
     if (arrows) wanted.push(`${arrows} more ${plural(arrows, 'arrow')}`)
     return { missing: arrows + (bow ? 0 : 1), need: `${list(wanted)} from a village fletcher`, ready: 'My bow and arrows are ready' }
   },
   provisions (ctx) {
-    const missing = Math.max(0, goalList().PROVISIONS - overworld().foodCount(ctx))
+    const missing = Math.max(0, goalList.PROVISIONS - foodCount(ctx))
     return { missing, need: `${missing} more cooked food for the way to the stronghold`, ready: 'I have packed enough food' }
   },
   dragon: () => ({ missing: 0, ready: 'There is only the dragon left' })
@@ -126,22 +126,21 @@ const tool = (ctx, name, label) => have(label, ctx.has(name) ? 1 : 0, 1)
 // what the current stage is made of, counted: the same things NEEDS speaks about
 const COUNTS = {
   wood (ctx) {
-    const { WOOD_PLANKS, isPlank } = overworld()
-    const { LOGS } = require('../skills/crafting/craft')
+    const { WOOD_PLANKS, isPlank } = overworld
     return [have('Wood, in planks', ctx.count(isPlank) + ctx.count(LOGS) * 4, WOOD_PLANKS), tool(ctx, 'wooden_pickaxe', 'Wooden pickaxe')]
   },
   stone (ctx) {
-    const { STONE_COBBLE } = overworld()
+    const { STONE_COBBLE } = overworld
     const tools = [['stone_pickaxe', 'Stone pickaxe'], ['stone_sword', 'Stone sword'], ['stone_axe', 'Stone axe'], ['stone_shovel', 'Stone shovel'], ['furnace', 'Furnace']]
     const first = tools.every(([name]) => !ctx.has(name))
     return [...(first ? [have('Cobblestone', ctx.count(['cobblestone', 'cobbled_deepslate']), STONE_COBBLE)] : []), ...tools.map(([name, label]) => tool(ctx, name, label))]
   },
   food (ctx) {
-    const { PREY, FOOD_REFILL, foodCount } = overworld()
+    const { PREY, FOOD_REFILL } = overworld
     return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), FOOD_REFILL)]
   },
   iron (ctx) {
-    const iron = overworld().ironNeeded(ctx)
+    const iron = overworld.ironNeeded(ctx)
     return [
       ...(iron ? [have('Iron', held(ctx, IRON), iron)] : []),
       tool(ctx, 'iron_pickaxe', 'Iron pickaxe'), tool(ctx, 'iron_sword', 'Iron sword'), tool(ctx, 'shield', 'Shield'),
@@ -149,7 +148,7 @@ const COUNTS = {
     ]
   },
   armor (ctx) {
-    const { ARMOR, SPARE_IRON, hasArmor } = overworld()
+    const { ARMOR, SPARE_IRON, hasArmor } = overworld
     const pieces = Object.keys(ARMOR).filter((p) => !hasArmor(ctx, p))
     const iron = pieces.reduce((n, p) => n + ARMOR[p], SPARE_IRON)
     return [...(pieces.length ? [have('Iron', held(ctx, IRON), iron)] : []),
@@ -161,15 +160,15 @@ const COUNTS = {
   },
   goldboots: (ctx) => [have('Gold', held(ctx, ['gold_ingot', 'raw_gold']), 4), tool(ctx, 'golden_boots', 'Gold boots')],
   nether: (ctx) => [tool(ctx, 'flint_and_steel', 'Flint and steel'), have('Bucket', ctx.count(['water_bucket', 'bucket', 'lava_bucket']), 1)],
-  blaze: (ctx) => [have('Blaze powder, from rods', goalList().powderFor(ctx), goalList().EYE_PARTS)],
-  pearls: (ctx) => [have('Ender pearls', ctx.count(['ender_pearl', 'ender_eye']), goalList().EYE_PARTS)],
-  eyes: (ctx) => [have('Eyes of ender', ctx.count('ender_eye'), goalList().EYE_PARTS)],
+  blaze: (ctx) => [have('Blaze powder, from rods', goalList.powderFor(ctx), goalList.EYE_PARTS)],
+  pearls: (ctx) => [have('Ender pearls', ctx.count(['ender_pearl', 'ender_eye']), goalList.EYE_PARTS)],
+  eyes: (ctx) => [have('Eyes of ender', ctx.count('ender_eye'), goalList.EYE_PARTS)],
   stronghold: () => [],
-  archery: (ctx) => [have('Bow', require('../skills/crafting/inventory').goodBow(ctx) ? 1 : 0, 1), have('Arrows', ctx.count('arrow'), goalList().ARROWS),
-    ...(ctx.count('emerald') ? [have('Emeralds', ctx.count('emerald'), Math.ceil(Math.max(0, goalList().ARROWS - ctx.count('arrow')) / 16) + (require('../skills/crafting/inventory').goodBow(ctx) ? 0 : 2))] : [])],
+  archery: (ctx) => [have('Bow', goodBow(ctx) ? 1 : 0, 1), have('Arrows', ctx.count('arrow'), goalList.ARROWS),
+    ...(ctx.count('emerald') ? [have('Emeralds', ctx.count('emerald'), Math.ceil(Math.max(0, goalList.ARROWS - ctx.count('arrow')) / 16) + (goodBow(ctx) ? 0 : 2))] : [])],
   provisions (ctx) {
-    const { PREY, foodCount } = overworld()
-    return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), goalList().PROVISIONS)]
+    const { PREY } = overworld
+    return [have('Food', held(ctx, Object.values(PREY)) + foodCount(ctx), goalList.PROVISIONS)]
   },
   dragon: () => []
 }
@@ -214,7 +213,7 @@ function brief () {
 
 // the stage the planner will most likely take after this one
 function following (ctx, goal, skipped) {
-  return goalList().find((g) => g.id !== goal.id && !g.done(ctx) && !skipped.has(g.id) && !g.defer?.(ctx))
+  return goalList.find((g) => g.id !== goal.id && !g.done(ctx) && !skipped.has(g.id) && !g.defer?.(ctx))
 }
 
 function sentence (ctx, goal, skipped) {
@@ -258,7 +257,7 @@ function stage (ctx, goal, skipped) {
   story.skipped = skipped
   if (story.id === goal.id) return
   const previous = story.id
-  const order = goalList().map((g) => g.id)
+  const order = goalList.map((g) => g.id)
   const state = NEEDS[goal.id](ctx)
   // a reason of the moment goes before the general one
   const reason = previous && order.indexOf(goal.id) < order.indexOf(previous)

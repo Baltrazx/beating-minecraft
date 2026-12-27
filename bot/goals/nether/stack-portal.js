@@ -4,7 +4,8 @@ const { goto, near } = require('../../skills/moving/move')
 const { dig } = require('../../skills/gathering/dig')
 const { placeAt } = require('../../skills/building/build')
 const { equip } = require('../../skills/crafting/inventory')
-const { cobble, rethrowAbort } = require('../overworld')
+const { cobble } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
 
 // 4x5 frame without corners in the x/y plane. `base` is the lower left inner cell.
 const FRAME = [[0, -1], [1, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [2, 2], [0, 3], [1, 3]]

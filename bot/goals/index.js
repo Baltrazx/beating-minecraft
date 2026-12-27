@@ -3,23 +3,20 @@ const o = require('./overworld')
 const n = require('./nether')
 const e = require('./end')
 const a = require('./archery')
+const { foodCount } = require('../skills/surviving/food')
+const { EYE_PARTS, ARROWS, PROVISIONS } = require('./amounts')
 
-// blaze powder / pearls for the eyes, and arrows for the dragon
-const EYE_PARTS = 16
-const ARROWS = 192
 // once the quiver has been full, this much is still enough: a few get used on the way
 const ARROWS_KEPT = 128
 
 const inEnd = (ctx) => ctx.dimension() === 'end'
 
-// Cooked food to set out for the stronghold with: under ground, or under the sea, there is none.
-const PROVISIONS = 32
 // Already there (or on the way in): going back up for a full larder would be the worse risk.
 function provisioned (c) {
   if (c.dimension() !== 'overworld' || c.memory.get('provisioned')) return true
   const at = c.memory.get('endPortal') || c.memory.get('strongholdXZ')
   if (at && Math.hypot(c.bot.entity.position.x - at[0], c.bot.entity.position.z - at[at.length - 1]) < 200) return true
-  if (o.foodCount(c) < PROVISIONS) return false
+  if (foodCount(c) < PROVISIONS) return false
   c.memory.set('provisioned', true)
   return true
 }

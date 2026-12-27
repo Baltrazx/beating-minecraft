@@ -2,7 +2,7 @@
 const { Vec3 } = require('vec3')
 const { placeAt } = require('../../skills/building/build')
 const { FILLER } = require('../../skills/crafting/inventory')
-const { rethrowAbort } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
 
 const HORIZONTAL = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map((v) => new Vec3(...v))
 const UP = new Vec3(0, 1, 0)

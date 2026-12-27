@@ -10,14 +10,15 @@ const { shore } = require('./shore')
 const { pickup } = require('../../skills/gathering/dig')
 const { craft, packUpTable } = require('../../skills/crafting/craft')
 const { equip, best } = require('../../skills/crafting/inventory')
-const { cobble, rethrowAbort } = require('../overworld')
-const { FOODS } = require('../../skills/surviving/reflexes')
+const { cobble } = require('../overworld')
+const { rethrowAbort } = require('../../abort')
+const { FOODS } = require('../../skills/surviving/food')
 const { toOverworld } = require('../nether')
+const { EYE_PARTS } = require('../amounts')
 const { slay } = require('./dragon')
 
 async function eyes (ctx) {
   await toOverworld(ctx)
-  const { EYE_PARTS } = require('..') // loaded late: the goals list builds on this file
   const missing = EYE_PARTS - ctx.count('ender_eye')
   while (ctx.count('blaze_powder') < missing && ctx.count('blaze_rod')) await craft(ctx, 'blaze_powder', 2)
   while (ctx.count('ender_eye') < EYE_PARTS && ctx.count('blaze_powder') && ctx.count('ender_pearl')) await craft(ctx, 'ender_eye')

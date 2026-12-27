@@ -1,7 +1,8 @@
 const { goto } = require('../moving/move')
 const { placeNearby, flooded, getDry } = require('../building/build')
 const { craft, ensurePlanks, isPlank } = require('./craft')
-const { collect, dig, pickup } = require('../gathering/dig')
+const { dig, pickup } = require('../gathering/dig')
+const { collect } = require('../gathering/collect')
 const containers = require('../../records/containers')
 
 async function furnaceBlock (ctx) {

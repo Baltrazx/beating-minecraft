@@ -8,7 +8,7 @@
 const { Vec3 } = require('vec3')
 const { goto, tryGoto } = require('../../skills/moving/move')
 const { equip, goodBow, weapon } = require('../../skills/crafting/inventory')
-const { FOODS } = require('../../skills/surviving/reflexes')
+const { FOODS } = require('../../skills/surviving/food')
 const { breach, smoked, caged, openSide } = require('./cage')
 
 // the dragon's phases as the server numbers them

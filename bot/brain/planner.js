@@ -6,9 +6,10 @@ const danger = require('./danger')
 const stall = require('./stall')
 const { Vec3 } = require('vec3')
 const { explore, tryGoto, skyHeight } = require('../skills/moving/move')
-const { pickup, collect } = require('../skills/gathering/dig')
-const { FOODS } = require('../skills/surviving/reflexes')
-const { keepWater } = require('../goals/overworld')
+const { pickup } = require('../skills/gathering/dig')
+const { collect } = require('../skills/gathering/collect')
+const { FOODS, foodCount } = require('../skills/surviving/food')
+const { keepWater, reserved, FOOD_LOW } = require('../goals/overworld')
 const { LOGS, isLog } = require('../skills/crafting/craft')
 const { HOSTILE } = require('../skills/fighting/combat')
 const { weapon, armorPieces } = require('../skills/crafting/inventory')
@@ -91,7 +92,19 @@ function update (ctx, currentId, skipped) {
   status.emit('change')
 }
 
+// Down in the mine with next to nothing left to eat: time to break off, unless food has to wait.
+const MINING = new Set(['iron', 'armor', 'diamonds', 'goldboots'])
+function checkFood (ctx) {
+  if (!MINING.has(ctx.goalId) || ctx.dimension() !== 'overworld') return
+  const food = goalList.find((g) => g.id === 'food')
+  if (foodCount(ctx) >= FOOD_LOW || food.defer(ctx) || stall.deferred('food')) return
+  throw Object.assign(new Error('Almost out of food'), { hungry: true })
+}
+
 async function run (ctx) {
+  // what the skills have to know of the goal that is running
+  ctx.checkFood = () => checkFood(ctx)
+  ctx.reserved = (material) => reserved(ctx, material)
   const failures = {}
   const skipped = new Set()
   await recover(ctx).catch((err) => {

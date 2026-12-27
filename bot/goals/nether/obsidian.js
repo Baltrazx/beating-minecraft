@@ -1,7 +1,8 @@
 const { goto, near, tryGoto, NEIGHBOURS } = require('../../skills/moving/move')
 const { dig, pickup } = require('../../skills/gathering/dig')
 const { equip } = require('../../skills/crafting/inventory')
-const { fillWater, rethrowAbort } = require('../overworld')
+const { fillWater } = require('../../skills/gathering/water')
+const { rethrowAbort } = require('../../abort')
 const { HORIZONTAL, UP } = require('./cells')
 const { CAST, frameSite } = require('./cast-site')
 

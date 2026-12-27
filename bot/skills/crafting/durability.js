@@ -1,5 +1,7 @@
 // Tools and armor break without a warning: keep an eye on the wear and replace them in time.
 const { craft, packUpTable, isPlank, isLog, LOGS } = require('./craft')
+const { smelt } = require('./smelt')
+const { collect } = require('../gathering/collect')
 
 const left = (item) => item?.maxDurability ? item.maxDurability - (item.durabilityUsed || 0) : Infinity
 const worn = (item) => left(item) < Math.max(12, item?.maxDurability * 0.1)
@@ -62,15 +64,8 @@ async function restock (ctx) {
 
 const carried = (ctx) => ctx.bot.inventory.slots.filter(Boolean)
 
-// What the running goal still needs itself is not to be used up under its hands.
-function reserved (ctx, material) {
-  const o = require('../../goals/overworld') // the goals build on the skills
-  if (material === 'iron' && ctx.goalId === 'iron') return o.ironNeeded(ctx)
-  if (material === 'iron' && ctx.goalId === 'armor') {
-    return Object.entries(o.ARMOR).reduce((sum, [piece, n]) => sum + (o.hasArmor(ctx, piece) ? 0 : n), 0)
-  }
-  return material === 'golden' && ctx.goalId === 'goldboots' ? 4 : 0
-}
+// What the running goal still needs itself is not to be used up under its hands: the planner says.
+const reserved = (ctx, material) => ctx.reserved?.(material) ?? 0
 
 // Nearly worn out, no good spare, and everything for a new one in the bag: no trip for it.
 function due (ctx) {
@@ -131,7 +126,6 @@ async function gather (ctx) {
   const ingots = () => ctx.count('iron_ingot')
   if (ctx.count(MATERIAL.stone) >= stone && ingots() >= iron) return
   ctx.gathered = Date.now()
-  const { collect } = require('../gathering/dig')
   if (ctx.count(MATERIAL.stone) < stone) {
     await collect(ctx, ['stone', 'cobblestone', 'deepslate'], MATERIAL.stone, stone, { nearby: true, maxSeconds: 90 })
   }
@@ -139,7 +133,7 @@ async function gather (ctx) {
   const missing = iron - ingots() - ctx.count('raw_iron')
   if (missing > 0) await collect(ctx, ['iron_ore', 'deepslate_iron_ore'], 'raw_iron', ctx.count('raw_iron') + missing, { nearby: true, maxSeconds: 120 })
   const raw = Math.min(ctx.count('raw_iron'), iron - ingots())
-  if (raw > 0) await require('./smelt').smelt(ctx, 'raw_iron', 'iron_ingot', raw)
+  if (raw > 0) await smelt(ctx, 'raw_iron', 'iron_ingot', raw)
 }
 
 module.exports = { left, worn, swap, restock, replace, owed, gather }

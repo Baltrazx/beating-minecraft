@@ -141,7 +141,7 @@ async function goto (ctx, goal, { timeout = 60000, interruptible = true } = {}) 
 
 async function boatTravel (ctx, goal) {
   try {
-    await require('./boat').travel(ctx, goal)
+    await ctx.skills.travelByBoat(ctx, goal)
   } catch (err) {
     if (err instanceof ctx.Abort) throw err
     ctx.log.warn(`Boat trip failed: ${err.message}`)
@@ -245,8 +245,7 @@ async function surface (ctx) {
     // only if the handle is in the inventory already: there are no trees down here
     const wood = ctx.count('stick') >= 2 || ctx.count(/_planks$/) >= 2 || ctx.count(/_log$/) > 0
     if (!ctx.item(/_pickaxe$/) && wood && ctx.count(['cobblestone', 'cobbled_deepslate']) >= 3) {
-      const { craft } = require('../crafting/craft') // craft depends on this file
-      await craft(ctx, 'stone_pickaxe').catch((err) => {
+      await ctx.skills.craft(ctx, 'stone_pickaxe').catch((err) => {
         if (err instanceof ctx.Abort) throw err
       })
     }

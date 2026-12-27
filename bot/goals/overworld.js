@@ -1,12 +1,15 @@
 const { craft, packUpTable, ensurePlanks, isPlank, LOGS: LOGS_ANY } = require('../skills/crafting/craft')
-const { collect, pickup, dig } = require('../skills/gathering/dig')
+const { pickup, dig } = require('../skills/gathering/dig')
+const { collect } = require('../skills/gathering/collect')
 const { smelt } = require('../skills/crafting/smelt')
 const { attack } = require('../skills/fighting/combat')
-const { explore, tryGoto, near } = require('../skills/moving/move')
-const { equip, weapon } = require('../skills/crafting/inventory')
+const { tryGoto } = require('../skills/moving/move')
+const { weapon } = require('../skills/crafting/inventory')
 const { placeNearby } = require('../skills/building/build')
 const { roam } = require('../skills/moving/get-down')
-const { FOODS } = require('../skills/surviving/reflexes')
+const { foodCount } = require('../skills/surviving/food')
+const { fillWater } = require('../skills/gathering/water')
+const { rethrowAbort } = require('../abort')
 const durability = require('../skills/crafting/durability')
 
 const STONE = [['stone', 'cobblestone', 'deepslate'], ['cobblestone', 'cobbled_deepslate']]
@@ -44,8 +47,6 @@ function stocked (ctx) {
 }
 
 const cobble = (ctx, n) => ctx.count(STONE[1]) >= n ? null : collect(ctx, ...STONE, n, { depth: 50 })
-const foodCount = (ctx) => ctx.count(FOODS.filter((f) => !['beef', 'porkchop', 'mutton'].includes(f)))
-
 async function wood (ctx) {
   // after a death deep underground there is stone at hand but no tree
   if (ctx.count(STONE[1]) >= 3 && ctx.count([...LOGS_ANY, 'stick']) + ctx.count(isPlank) >= 6) {
@@ -117,10 +118,6 @@ async function ingots (ctx, n) {
   await smelt(ctx, 'raw_iron', 'iron_ingot', ctx.count('raw_iron'))
 }
 
-const rethrowAbort = (ctx) => (err) => {
-  if (err instanceof ctx.Abort) throw err
-}
-
 // gravel only drops flint now and then: put it down and dig it again
 async function flint (ctx) {
   for (let tries = 0; tries < 60 && !ctx.count('flint'); tries++) {
@@ -131,38 +128,6 @@ async function flint (ctx) {
     await pickup(ctx)
   }
   if (!ctx.count('flint')) throw new Error('Got no flint')
-}
-
-// nearby: only from a source within `nearby` blocks, without looking any further or complaining
-async function fillWater (ctx, { nearby } = {}) {
-  const { bot, mcData } = ctx
-  if (ctx.count('water_bucket')) return
-  for (let tries = 0; tries < (nearby ? 3 : 20); tries++) {
-    await ctx.checkpoint()
-    const water = bot.findBlocks({ matching: mcData.blocksByName.water.id, maxDistance: nearby || 48, count: 200 })
-      .map((p) => bot.blockAt(p))
-      .find((b) => b.metadata === 0 && bot.blockAt(b.position.offset(0, 1, 0)).name === 'air' && !ctx.blacklist.has(`w${b.position}`))
-    if (!water) {
-      if (nearby) return
-      await explore(ctx)
-      continue
-    }
-    ctx.think('Filling a bucket with water')
-    try {
-      // no walking when the source is within arm's reach: swimming towards it only bobs around
-      const eyes = bot.entity.position.offset(0, 1.6, 0)
-      if (water.position.offset(0.5, 0.5, 0.5).distanceTo(eyes) > 4) await near(ctx, water.position, 3)
-      await equip(ctx, 'bucket')
-      await bot.lookAt(water.position.offset(0.5, 0.8, 0.5), true)
-      bot.activateItem()
-      await ctx.sleep(600)
-      if (ctx.count('water_bucket')) return
-    } catch (err) {
-      rethrowAbort(ctx)(err)
-    }
-    ctx.blacklist.add(`w${water.position}`)
-  }
-  if (!nearby) throw new Error('Found no water')
 }
 
 // A bucket of water stops a fall and a fire: in the Overworld there should always be one in the
@@ -209,6 +174,15 @@ async function armor (ctx) {
   await packUpTable(ctx)
 }
 
+// What the running goal still needs itself is not to be used up under its hands.
+function reserved (ctx, material) {
+  if (material === 'iron' && ctx.goalId === 'iron') return ironNeeded(ctx)
+  if (material === 'iron' && ctx.goalId === 'armor') {
+    return Object.entries(ARMOR).reduce((sum, [piece, n]) => sum + (hasArmor(ctx, piece) ? 0 : n), 0)
+  }
+  return material === 'golden' && ctx.goalId === 'goldboots' ? 4 : 0
+}
+
 async function diamonds (ctx) {
   const missing = (ctx.has('diamond_pickaxe') ? 0 : 3) + (ctx.has('diamond_sword') ? 0 : 2)
   if (ctx.count('diamond') < missing) await ingots(ctx, SPARE_IRON)
@@ -234,6 +208,6 @@ async function goldBoots (ctx) {
 }
 
 module.exports = {
-  ironNeeded, PREY, FOOD_REFILL, FOOD_MIN, SPARE_IRON, WOOD_PLANKS, STONE_COBBLE,
-  keepWater, goldBoots, stocked, FOOD_LOW, wood, stone, food, iron, armor, diamonds, fillWater, ingots, foodCount, hasArmor, ARMOR, cobble, rethrowAbort, isPlank
+  ironNeeded, reserved, PREY, FOOD_REFILL, FOOD_MIN, SPARE_IRON, WOOD_PLANKS, STONE_COBBLE,
+  keepWater, goldBoots, stocked, FOOD_LOW, wood, stone, food, iron, armor, diamonds, ingots, hasArmor, ARMOR, cobble, isPlank
 }

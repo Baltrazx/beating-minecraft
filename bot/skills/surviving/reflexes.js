@@ -6,11 +6,9 @@ const hazards = require('./hazards')
 const shelter = require('../building/shelter')
 const { onLedge } = require('../moving/footing')
 const { grabDiamonds } = require('../gathering/diamonds')
+const { fillWater } = require('../gathering/water')
+const { FOODS } = require('./food')
 const extras = require('./comforts')
-
-const FOODS = ['cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken', 'cooked_salmon',
-  'cooked_cod', 'cooked_rabbit', 'bread', 'baked_potato', 'golden_carrot', 'apple', 'carrot',
-  'beef', 'porkchop', 'mutton', 'melon_slice', 'sweet_berries']
 
 const isNight = (bot) => bot.time.timeOfDay > 12800 && bot.time.timeOfDay < 23200
 
@@ -140,7 +138,7 @@ async function refill (ctx) {
   ctx.refilled = Date.now()
   ctx.refilling = true
   try {
-    await require('../../goals/overworld').fillWater(ctx, { nearby: 4 }) // lazy: overworld depends on this file
+    await fillWater(ctx, { nearby: 4 })
   } catch (err) {
     if (err instanceof ctx.Abort) throw err
   } finally {
@@ -286,4 +284,4 @@ function install (ctx) {
   }
 }
 
-module.exports = { install, FOODS }
+module.exports = { install }
