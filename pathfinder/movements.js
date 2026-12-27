@@ -1,5 +1,4 @@
-// What the walker may do. The properties have the names of mineflayer-pathfinder's Movements, so
-// the skills change the same switches whichever pathfinder runs.
+// What the walker may do. Skills change these switches on ctx.movements.
 class Movements {
   constructor (bot) {
     const registry = bot.registry
@@ -19,31 +18,13 @@ class Movements {
     this.blocksToAvoid = new Set()
     this.blocksCantBreak = new Set()
     for (const block of registry.blocksArray) if (!block.diggable) this.blocksCantBreak.add(block.id)
-    // Functions of a block, as the old pathfinder takes them. The search runs elsewhere and cannot
-    // call them: each says what it means through describe(), returning one zone or a list.
-    this.exclusionAreasStep = []
-    this.exclusionAreasBreak = []
-    this.exclusionAreasPlace = []
+    // What to keep away from, as functions that return a zone, a list of them, or null (the search
+    // runs in another thread and gets them as data). The types of zones are in zoneCost, search.js.
+    this.areas = []
   }
 
   zones () {
-    const zones = []
-    const seen = new Set()
-    for (const list of [this.exclusionAreasStep, this.exclusionAreasBreak, this.exclusionAreasPlace]) {
-      for (const fn of list) {
-        if (seen.has(fn)) continue
-        seen.add(fn)
-        if (!fn.describe) {
-          if (!fn.warned) console.warn('pathfinder: an exclusion area without describe() is ignored')
-          fn.warned = true
-          continue
-        }
-        const zone = fn.describe()
-        if (Array.isArray(zone)) zones.push(...zone)
-        else if (zone) zones.push(zone)
-      }
-    }
-    return zones
+    return this.areas.flatMap((area) => area() ?? [])
   }
 }
 

@@ -1,4 +1,4 @@
-// Courses for the test server, each built from scratch before every run so that both pathfinders
+// Courses for the test server, each built from scratch before every run so that all runs
 // meet exactly the same blocks. Overworld courses lie near 40000/40000, Nether ones near 5000/5000.
 
 const OVER = 'minecraft:overworld'

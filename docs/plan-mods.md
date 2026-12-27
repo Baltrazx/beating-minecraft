@@ -209,17 +209,17 @@ with the first mods. Never run it together with both other Minecraft servers.
 ## 9. Use it
 
 ```
-mods/companion/build.sh data/mc-test           build the companion, then dev/mc-test.sh add data/mc-test/mods/beater-companion.jar
-dev/mc-test.sh start|stop|reset|log      trial server, 172.18.0.1:25630, its mods are copied to data/mc-test
+mods/companion/build.sh data/mc-mods           build the companion, then dev/mc-mods.sh add data/mc-mods/mods/beater-companion.jar
+dev/mc-mods.sh start|stop|reset|log      trial server, 172.18.0.1:25630, its mods are copied to data/mc-mods
 node mods/test/made-up-mod.js          no server needed
-node mods/client-scraping data/mc-test         how blocks, mobs and items look, by hand
-MODS=data/mc-test node mods/refine --list      what Claude would be asked about windows
+node mods/client-scraping data/mc-mods         how blocks, mobs and items look, by hand
+MODS=data/mc-mods node mods/refine --list      what Claude would be asked about windows
 node mods/test/client-scraping.js  its automatic start, with a made up docker
 node mods/test/refine.js           no server and no Claude needed
 node dev/waystones.js             needs the trial server
-MODS=data/mc-test node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
+MODS=data/mc-mods node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
 node web-viewer/test/pictures.js   the build in the background, no server needed
-MODS=data/mc-test node web-viewer/build/index.js     viewer assets by hand
+MODS=data/mc-mods node web-viewer/build/index.js     viewer assets by hand
 ```
 
 After a new mod: restart the server (writes the data) and the bot. The viewer builds the pictures by itself.

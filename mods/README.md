@@ -177,6 +177,6 @@ an answer is checked, texts are short plain words.
 | `client-scraping/` | Asks the real client how things look |
 | `refine/`, `refined/` | Asks Claude what the slots of a window mean, and its answers |
 | `companion/` | The server mod that writes `mod-data.json` and describes windows |
-| `dev/mc-test.sh` | The test server for mods, only reachable from this machine |
+| `dev/mc-mods.sh` | The test server for mods, only reachable from this machine |
 | `test/made-up-mod.js`, `test/refine.js`, `test/client-scraping.js` | Need no server, no Claude and no docker |
 | `dev/waystones.js`, `dev/mod-recipes.js` | Need the test server. The second tries one recipe of every type of any mod: `MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]` |

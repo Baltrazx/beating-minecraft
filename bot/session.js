@@ -1,7 +1,6 @@
 const mineflayer = require('mineflayer')
 const EventEmitter = require('events')
-const { pathfinder } = require('mineflayer-pathfinder')
-const ownPath = require('../pathfinder')
+const pathfinder = require('../pathfinder')
 const config = require('../shared/config')
 const mods = require('../mods')
 mods.install(config.version, { folder: config.mods }) // before anything below reads the game's data
@@ -18,9 +17,6 @@ const danger = require('./brain/danger')
 const stall = require('./brain/stall')
 const badworld = require('./brain/bad-world')
 const commentary = require('./brain/commentary')
-const { keepSwimming } = require('./old-pathfinder/swimming')
-const { guardEdges } = require('./old-pathfinder/edge-guard')
-const { sprintJump } = require('./old-pathfinder/sprint-jump')
 const { trackVehicle } = require('./skills/moving/boat')
 
 const session = new EventEmitter()
@@ -75,7 +71,7 @@ function start () {
   bot.setMaxListeners(40)
   if (mods.installed) mods.attach(bot)
   bot.once('inject_allowed', () => bot._client.setMaxListeners(40))
-  bot.loadPlugin(ownPath.enabled() ? ownPath.plugin : pathfinder)
+  bot.loadPlugin(pathfinder.plugin)
   bot.loadPlugin(require('./fixes/sight'))
   bot.loadPlugin(require('./skills/fighting/combat').armed)
   trackVehicle(bot)
@@ -83,12 +79,6 @@ function start () {
   // after a respawn the server is back on the first hotbar slot, mineflayer is not
   bot.once('inject_allowed', () => bot._client.on('respawn', () => {
     if (bot.quickBarSlot !== null) bot._client.write('held_item_slot', { slotId: bot.quickBarSlot })
-  }))
-  // patches for the library only: our pathfinder does all of this itself
-  if (!ownPath.enabled()) bot.once('inject_allowed', () => process.nextTick(() => {
-    keepSwimming(bot)
-    sprintJump(bot)
-    guardEdges(bot)
   }))
   stats.track(bot)
   danger.track(bot)

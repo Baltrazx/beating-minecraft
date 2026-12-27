@@ -1,18 +1,11 @@
 // Planned water-bucket drops: the path search may jump off a cliff, pillar or ravine wall when
 // that beats walking, digging or climbing down. The catch itself is done by water-bucket.js, which pours
-// water under any long fall and walks off the edge (mlg.leap); here the drop is planned.
-const { Vec3 } = require('vec3')
-const Move = require('mineflayer-pathfinder/lib/move')
+// water under any long fall and walks off the edge (mlg.leap); the search plans the drop
+// (bucketDrop in pathfinder/search/search.js), here it is checked and carried out.
 
 const MIN = 5 // lower drops are walked, or hurt so little that water is not worth it
 const MAX = 40 // the catch has proven itself far higher, but a planned jump need not test that
-// in walking steps of one block: getting the bucket out, falling and scooping takes about 3 s,
-// the rest is the price of the risk
-const COST = 24
-const PER_BLOCK = 0.2
-const LETHAL = 30 // extra where a missed catch would kill
 const MIN_HEALTH = 14
-const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const HARMFUL = /lava|fire|magma|cactus|campfire|sweet_berry|pointed_dripstone|powder_snow/
 const CATCHES = /water|seagrass|kelp|vine|ladder|scaffolding|cobweb|bubble/ // water would end up elsewhere
 
@@ -59,38 +52,6 @@ function landing (bot, cell, [dx, dz]) {
     return { to: p, height }
   }
   return null
-}
-
-// Add the drop to the moves the pathfinder knows. Only while ctx.mayDrop: whoever does not
-// carry the drop out must not be handed one.
-function install (ctx) {
-  const { bot, movements } = ctx
-  // our own pathfinder plans drops itself (context.js tells it when)
-  if (movements.plansDrops || !movements.getNeighbors) return
-  movements.plansDrops = true
-  const neighbors = movements.getNeighbors.bind(movements)
-  let checked = 0
-  let ok = false
-  movements.getNeighbors = (node) => {
-    const found = neighbors(node)
-    if (!ctx.mayDrop) return found
-    if (Date.now() - checked > 500) {
-      checked = Date.now()
-      ok = fit(ctx)
-    }
-    if (!ok || node.toPlace?.length || !movements.getBlock(node, 0, -1, 0).physical || movements.getBlock(node, 0, 0, 0).liquid) return found
-    const cell = new Vec3(node.x, node.y, node.z)
-    for (const side of SIDES) {
-      if (movements.getBlock(node, side[0], -1, side[1]).physical) continue
-      const land = landing(bot, cell, side)
-      if (!land || ctx.blacklist.has(`drop${cell}${side}`) || hostile(bot, land.to, 8)) continue
-      const cost = COST + land.height * PER_BLOCK + (land.height - 3 >= bot.health ? LETHAL : 0)
-      const move = new Move(land.to.x, land.to.y, land.to.z, node.remainingBlocks, cost)
-      move.drop = { cell, side, height: land.height }
-      found.push(move)
-    }
-    return found
-  }
 }
 
 async function until (ctx, check, ms) {
@@ -142,4 +103,4 @@ async function jump (ctx, drop) {
   ctx.think(`The water drop went wrong (${!down ? 'did not get down' : !hasBucket(bot) ? 'bucket lost' : 'took damage'}), no more for now`)
 }
 
-module.exports = { install, jump, landing, fit }
+module.exports = { jump, fit }

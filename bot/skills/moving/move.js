@@ -3,7 +3,6 @@ const { breather } = require('../surviving/breathe')
 const danger = require('../../brain/danger')
 const drops = require('./water-drops')
 const scaffold = require('../building/scaffold')
-const Move = require('mineflayer-pathfinder/lib/move')
 
 // Get off a spot the pathfinder cannot leave: walk to the middle of this block, else hop to a neighbour.
 async function unstick (ctx) {
@@ -59,22 +58,14 @@ async function walk (ctx, goal, deadline, interruptible) {
     if (!reason && interruptible && ctx.threat && ctx.threat()) stop('threat')
   }, 250)
   bot.on('forcedMove', corrected)
-  // The library calls any empty path an arrival, also "there is no way at all": callers believed
-  // they were there and asked again and again.
-  let empty = false
-  // A water drop on the way is not for the pathfinder to walk: it gets the path up to the edge.
+  let empty = false // never take "there is no way at all" for an arrival
+  // a water drop on the way is not for the pathfinder to walk: it stands still at the edge
   let drop = null
   const planned = (result) => {
     const { path } = result
     empty = !path.length
     const at = path.findIndex((node) => node.drop)
     drop = at < 0 ? null : path[at].drop
-    if (!drop) return
-    // ours stands still at the edge by itself
-    if (bot.pathfinder.ours) return
-    path.splice(at)
-    const { x, y, z } = drop.cell
-    if (!path.length) path.push(Object.assign(new Move(x, y, z, 0, 0), { x: x + 0.5, z: z + 0.5 }))
   }
   const atEdge = () => {
     if (drop && bot.entity.onGround && bot.entity.position.offset(0, 0.2, 0).floored().equals(drop.cell)) stop('drop')
@@ -124,7 +115,6 @@ async function goto (ctx, goal, { timeout = 60000, interruptible = true } = {}) 
     await ctx.checkpoint()
   }
   const deadline = Date.now() + timeout
-  drops.install(ctx)
   let dropped = 0
   let caught = 0
   for (let attempt = 1; ; attempt++) {
@@ -217,13 +207,11 @@ async function ledge (ctx) {
 
 // Up to level y. In a flooded cave every block overhead borders water, and the pathfinder never
 // breaks such a block: it saw no way at all, the bot dived, came up for air and tried again for
-// good. Then water may flow in; swimming up in it is the way out anyway. Lava never.
+// good. Then water may flow in; swimming up in it is the way out anyway. Next to lava the
+// pathfinder never digs.
 async function climbTo (ctx, y) {
   const { bot, movements } = ctx
   const goal = new ctx.goals.GoalY(y)
-  const lava = (block) => NEIGHBOURS.some((n) => bot.blockAt(block.position.plus(n))?.name === 'lava') ? 100 : 0
-  // our pathfinder never digs next to lava anyway
-  lava.describe = () => null
   const deadline = Date.now() + 180000
   try {
     let wet = false
@@ -238,12 +226,9 @@ async function climbTo (ctx, y) {
       }
       wet = true
       movements.dontCreateFlow = false
-      movements.exclusionAreasBreak.push(lava)
     }
   } finally {
     movements.dontCreateFlow = true
-    const i = movements.exclusionAreasBreak.indexOf(lava)
-    if (i >= 0) movements.exclusionAreasBreak.splice(i, 1)
   }
 }
 

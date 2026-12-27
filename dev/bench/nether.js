@@ -202,7 +202,7 @@ async function main () {
   // a lost connection costs the walk under way, not the ones to come
   const connect = async () => {
     if (bot && !bot.ended) return bot
-    bot = await join('new')
+    bot = await join()
     bot.once('end', function () { this.ended = true })
     bot.on('death', () => setTimeout(() => bot.respawn?.(), 500))
     return bot

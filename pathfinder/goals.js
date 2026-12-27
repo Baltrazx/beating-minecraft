@@ -1,5 +1,5 @@
-// Goals. The classes have the names and constructor arguments of mineflayer-pathfinder's, so the
-// skills use either. Each can be turned into plain data for the search worker and back.
+// Goals. The classes have the names and constructor arguments of mineflayer-pathfinder's.
+// Each can be turned into plain data for the search worker and back.
 const { Vec3 } = require('vec3')
 
 const octile = (dx, dz) => {

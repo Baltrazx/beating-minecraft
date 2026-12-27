@@ -22,7 +22,7 @@ function run () {
   req('../mods').install(config.version, { folder: config.mods })
   const mineflayer = req('mineflayer')
   const { send, CONTAINER } = require('../server-console')
-  const ownPath = req('../pathfinder')
+  const pathfinder = req('../pathfinder')
   const log = req('./records/log')
   const NAME = 'BlazeTest7', X = -6000, Z = 7000, Y = 70
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -36,7 +36,7 @@ function run () {
 
   const bot = mineflayer.createBot({ host: HOST, port: Number(process.env.MC_PORT || 25610), username: NAME, version: config.version, auth: 'offline' })
   bot.setMaxListeners(60)
-  bot.loadPlugin(ownPath.plugin); bot.loadPlugin(req('./fixes/sight')); bot.loadPlugin(req('./skills/fighting/combat').armed)
+  bot.loadPlugin(pathfinder.plugin); bot.loadPlugin(req('./fixes/sight')); bot.loadPlugin(req('./skills/fighting/combat').armed)
   const cmd = async (...c) => { await send(...c); await sleep(700) }
   const nether = (c) => `execute in minecraft:the_nether run ${c}`
 

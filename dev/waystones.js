@@ -1,6 +1,6 @@
-// Waystones from start to end on the server of dev/mc-test.sh, with a bot that is an operator there:
-//   dev/mc-test.sh start && node dev/waystones.js
-process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-test')
+// Waystones from start to end on the server of dev/mc-mods.sh, with a bot that is an operator there:
+//   dev/mc-mods.sh start && node dev/waystones.js
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-mods')
 process.env.DATA_DIR ||= require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'modbot-'))
 const assert = require('assert')
 const { Vec3 } = require('vec3')

@@ -1,14 +1,11 @@
 // Shared state of the current bot session.
-const { Movements, goals } = require('mineflayer-pathfinder')
 const log = require('./records/log')
 const memory = require('./records/memory')
-const { fixSwimming } = require('./old-pathfinder/swimming')
-const { tuneWalking } = require('./old-pathfinder/walking')
 const { fixDigSpeeds } = require('./fixes/dig-speeds')
 const { patientPlacing } = require('./fixes/placing')
 const { createMlg } = require('./skills/moving/water-bucket')
 const drops = require('./skills/moving/water-drops')
-const ownPath = require('../pathfinder')
+const { Movements, goals } = require('../pathfinder')
 const { fastFind } = require('./fixes/find-blocks')
 
 class Abort extends Error {}
@@ -53,34 +50,25 @@ function createContext (bot) {
     has: (match) => bot.inventory.slots.some((i) => i && matches(i.name, match)),
     dimension: () => bot.game.dimension.replace('minecraft:', '').replace('the_', '')
   }
-  // ours, unless PATHFINDER=old loaded the library
-  const ours = !!bot.pathfinder.ours
-  const movements = ours ? new ownPath.Movements(bot) : new Movements(bot)
+  const movements = new Movements(bot)
   movements.allow1by1towers = true
   movements.allowSprinting = true
   movements.scafoldingBlocks = ['dirt', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'blackstone', 'basalt', 'soul_soil', 'end_stone']
     .map((n) => mcData.itemsByName[n].id)
   movements.liquidCost = 3
-  if (ours) {
-    ctx.goals = ownPath.goals
-    // flush against a block the server's rounding and ours disagree: a hair narrower
-    bot.physics.playerHalfWidth = 0.2999999
-    // planned water drops, only while the walk can carry them out (move.js)
-    bot.pathfinder.hooks.rules = () => ctx.mayDrop && drops.fit(ctx)
-      ? {
-          mlg: {
-            health: bot.health,
-            blacklist: [...ctx.blacklist].filter((k) => `${k}`.startsWith('drop')),
-            hostiles: Object.values(bot.entities).filter((e) => e.type === 'hostile').map((e) => [e.position.x, e.position.y, e.position.z])
-          }
+  // flush against a block the server's rounding and ours disagree: a hair narrower
+  bot.physics.playerHalfWidth = 0.2999999
+  // planned water drops, only while the walk can carry them out (move.js)
+  bot.pathfinder.hooks.rules = () => ctx.mayDrop && drops.fit(ctx)
+    ? {
+        mlg: {
+          health: bot.health,
+          blacklist: [...ctx.blacklist].filter((k) => `${k}`.startsWith('drop')),
+          hostiles: Object.values(bot.entities).filter((e) => e.type === 'hostile').map((e) => [e.position.x, e.position.y, e.position.z])
         }
-      : {}
-    patientPlacing(bot)
-  } else {
-    fixSwimming(movements)
-    tuneWalking(movements, mcData)
-    patientPlacing(bot).apply(movements)
-  }
+      }
+    : {}
+  patientPlacing(bot)
   bot.pathfinder.setMovements(movements)
   bot.pathfinder.thinkTimeout = 20000
   ctx.movements = movements

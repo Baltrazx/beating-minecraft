@@ -1,5 +1,5 @@
-// Our own pathfinder, offered as bot.pathfinder with the calls and events of mineflayer-pathfinder
-// that the skills use. It is the default; PATHFINDER=old goes back to the library.
+// The pathfinder as a mineflayer plugin, offered as bot.pathfinder. Its calls and events are named
+// as in mineflayer-pathfinder, which it has replaced.
 const path = require('path')
 const { Worker } = require('worker_threads')
 const { Vec3 } = require('vec3')
@@ -16,7 +16,6 @@ const { createRecorder } = require('./recorder')
 
 // PATHFINDER_LOG=1: every replan, failure and hurt on the way goes to the console
 const note = process.env.PATHFINDER_LOG ? (bot, text) => console.log(`PATH ${text} at ${bot.entity?.position} ${String(bot.game?.dimension).replace('minecraft:', '')}`) : () => {}
-const enabled = () => process.env.PATHFINDER !== 'old'
 const BUDGET = 1200 // ms the worker may think before it hands out what it has
 const KEEP_PLACED = 20000 // ms in which a block the walker placed is not dug again
 const AHEAD = 12 // steps left when the search for the continuation starts
@@ -704,7 +703,6 @@ function plugin (bot) {
   }
 
   bot.pathfinder = {
-    ours: true,
     thinkTimeout: 20000,
     hooks,
     rules: () => refreshRules(),
@@ -807,4 +805,4 @@ function plugin (bot) {
   })
 }
 
-module.exports = { plugin, enabled, goals, Movements }
+module.exports = { plugin, goals, Movements }

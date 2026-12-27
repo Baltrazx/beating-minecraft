@@ -15,13 +15,12 @@ bot/                 the bot itself
   skills/            what a goal is made of: building, crafting, fighting, gathering, moving, surviving
   records/           what is written down: memory, log, history, stats, containers
   fixes/             corrections of mineflayer
-  old-pathfinder/    help for the old library; some of it is still loaded with the new pathfinder
 pathfinder/          world/ (blocks, grid), search/ (worker), walking/, physics/
 mods/                connection/, making/, adapters/ (single mods), companion/ (Fabric mod, Java),
                      client-scraping/ and refine/ (looks and windows), refined/ (their results)
 web-viewer/          publish.js (in the bot's process), server/, client/ (browser), build/, public/
 shared/              used by several parts: config.js, client-jar.js
-dev/                 tools started by hand: bench/, blaze/, run-goal.js, server-console.js, mc-test.sh
+dev/                 tools started by hand: bench/, blaze/, run-goal.js, server-console.js, mc-mods.sh
 docs/                plans and notes. The README of a part stays with the part
 deploy/              systemd units and nginx sites
 data/                everything written at run time, never committed
@@ -68,26 +67,29 @@ npm test                              all offline tests
 npm run build                         pages into web-viewer/dist (--assets: textures and models too)
 npm run check:viewer                  block states and entities without a picture
 node dev/run-goal.js nether           one goal with a second bot (MC_PORT=...)
-node dev/bench/run.js --only flat     pathfinder courses on the test server
+node dev/bench/run.js --only flat     pathfinder courses on mc-dev, the test server
 node dev/bench/replay.js              recorded trouble of the pathfinder again, offline
-node dev/blaze/run.js check           the blaze fight offline; "run" fights on the test server
-node dev/server-console.js "..."      console of the test server
-dev/mc-test.sh start|stop|reset       modded server, then dev/waystones.js, dev/mod-recipes.js
+node dev/blaze/run.js check           the blaze fight offline; "run" fights on mc-dev, the test server
+node dev/server-console.js "..."      console of mc-dev
+dev/mc-mods.sh start|stop|reset       modded server, then dev/waystones.js, dev/mod-recipes.js
 ```
 
 The tools that need a server use its operator rights and change its world: never point them at the
 server of the live run. Set `DATA_DIR` for a bot of your own, or it writes into the live bot's memory.
-The server `mc-test` is for mods and anything thrown away afterwards: nothing on it is kept. Bots get
-its mods from `data/mc-test`, written anew at every start because the block numbers change. Stop it
-when done: together with the other two servers it does not fit into the memory.
+Test servers in the panel, both only reachable from this machine:
+- `mc-dev` (172.18.0.1:25610) is the main one: everything is tested there, except mods.
+- `mc-mods` (172.18.0.1:25630) is for everything about mods and may be reset at any time. Bots get its
+  mods from `data/mc-mods`, written anew at every start because the block numbers change.
+
+Together with the server of the live run they do not fit into the memory: two at a time, stop what is
+not needed.
 
 ## Rules
 
 - English in code, comments, documents and on the pages.
 - The live bot plays in survival. It reads loaded blocks, also inside stone, and asks `/locate` for a
   village and a fortress; no other commands.
-- When something is replaced, the old code goes. The one exception is the old pathfinder
-  (`PATHFINDER=old`, `bot/old-pathfinder/`): it stays until the owner of the project says otherwise.
+- When something is replaced, the old code goes.
 - Never commit `data/`, `.env`, `dist/`, `.cache/`, jars or files of the game.
 - The units in `deploy/` are installed as copies in `/etc/systemd/system`: change both.
 - When you move or rename a file, search for its old name as text too: documents, comments, units

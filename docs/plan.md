@@ -34,7 +34,7 @@ Current focus: everything up to the end of the Nether. Open ideas are in `todo.m
 
 ## Testing
 
-Stages are tested one by one on a separate test server, where the starting situation is set up
+Stages are tested one by one on a separate test server (mc-dev, mods on mc-mods), where the starting situation is set up
 with commands. The real run uses no commands.
 
 - One stage with a second bot: `MC_PORT=25570 node dev/run-goal.js nether`

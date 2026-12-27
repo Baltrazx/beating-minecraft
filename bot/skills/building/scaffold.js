@@ -134,7 +134,7 @@ async function digDown (ctx, placed, goal) {
 
 async function reclaim (ctx, goal) {
   const { bot } = ctx
-  const placed = bot.pathfinder.ours && bot.pathfinder.executor?.frames
+  const placed = bot.pathfinder.executor?.frames
   if (!placed?.size || ctx.threat?.()) return
   await digDown(ctx, placed, goal)
   for (const pieces of structures(bot, placed)) {

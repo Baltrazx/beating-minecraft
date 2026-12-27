@@ -1,8 +1,8 @@
-// Server console of the arena server: written straight into the container's stdin over the Docker
+// Server console of the test server mc-dev: written straight into the container's stdin over the Docker
 // socket. Also usable from a shell: node dev/server-console.js "time set day"
 const http = require('http')
 
-const CONTAINER = process.env.ARENA_CONTAINER || 'c6a8f43c-c760-4b00-803f-b62faf5f5c0e' // the Pelican server
+const CONTAINER = process.env.ARENA_CONTAINER || 'c6a8f43c-c760-4b00-803f-b62faf5f5c0e' // mc-dev in the panel
 
 let socket = null
 let opening = null

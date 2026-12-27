@@ -1,7 +1,7 @@
 // Tries one recipe of every type that mods added, with a bot that is an operator on the server of
-// dev/mc-test.sh:   MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]
+// dev/mc-mods.sh:   MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]
 // TYPES=<pattern> and RECIPES=<pattern> try only some. Puts the device down, gives the bot what the recipe says and lets bot.mods.make do the rest.
-process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-test')
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-mods')
 const { Vec3 } = require('vec3')
 const mods = require('../mods')
 const { data } = mods.install('26.1', { folder: require('../shared/config').mods })

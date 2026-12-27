@@ -128,7 +128,7 @@ async function inWorld () {
   const { goto } = require('../../bot/skills/moving/move')
   const { join, sleep } = require('./run')
   const [ox, oz] = value('at', '100000,100000').split(',').map(Number)
-  const bot = await join('new', 'Replay')
+  const bot = await join('Replay')
   const Block = require('prismarine-block')(bot.registry)
   const spelled = (state) => {
     const block = Block.fromStateId(state, 0)

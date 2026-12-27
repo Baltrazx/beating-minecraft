@@ -12,7 +12,7 @@ const { craft, packUpTable } = require('../../skills/crafting/craft')
 const { equip, best } = require('../../skills/crafting/inventory')
 const { cobble, rethrowAbort } = require('../overworld')
 const { FOODS } = require('../../skills/surviving/reflexes')
-const { toOverworld, NEIGHBOURS } = require('../nether')
+const { toOverworld } = require('../nether')
 const { slay } = require('./dragon')
 
 async function eyes (ctx) {
@@ -240,15 +240,12 @@ const sunk = (ctx, saved) => [6, 8, 10, 12].some((dy) => /^(water|kelp|kelp_plan
 // on the way where there is none (breathe.js).
 async function diveIn (ctx, saved) {
   const { bot, movements } = ctx
-  const lava = (block) => NEIGHBOURS.some((n) => bot.blockAt(block.position.plus(n))?.name === 'lava') ? 100 : 0
-  lava.describe = () => null // our pathfinder never digs next to lava anyway
   ctx.think('The portal room is under the sea, diving for it')
   if (!bot.inventory.items().some((i) => i.name.endsWith('_door'))) {
     const wood = bot.inventory.items().map((i) => /^(.+)_(planks|log)$/.exec(i.name)).find(Boolean)
     if (wood) await craft(ctx, `${wood[1].replace('stripped_', '')}_door`).catch(rethrowAbort(ctx))
   }
   const flow = movements.dontCreateFlow
-  movements.exclusionAreasBreak.push(lava)
   try {
     for (let i = 0; i < 8 && bot.entity.position.distanceTo(saved) > 4; i++) {
       await ctx.checkpoint()
@@ -259,7 +256,6 @@ async function diveIn (ctx, saved) {
     }
   } finally {
     movements.dontCreateFlow = flow
-    movements.exclusionAreasBreak.splice(movements.exclusionAreasBreak.indexOf(lava), 1)
   }
   return bot.entity.position.distanceTo(saved) <= 4
 }

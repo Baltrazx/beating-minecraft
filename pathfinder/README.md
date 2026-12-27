@@ -1,7 +1,7 @@
 # Pathfinder
 
-Our own replacement for mineflayer-pathfinder. It offers the same `bot.pathfinder` calls and
-events the skills use. It is the default; `PATHFINDER=old` goes back to the library.
+Finds ways through the world and walks them, as `bot.pathfinder`. It has replaced
+mineflayer-pathfinder, so calls, events and goals have the names they had there.
 
 ## Parts
 
@@ -130,7 +130,7 @@ questions the search asks millions of times. A rule changed in one has to be cha
     node pathfinder/test/blocks.js    # every block and state is classified
     node pathfinder/test/search.js    # the search on small worlds
     node pathfinder/test/scaffolding.js  # the scaffolding physics
-    node dev/bench/run.js      # both pathfinders over the courses on the test server
+    node dev/bench/run.js      # the courses on the test server
 
     node dev/bench/nether.js   # long walks in the Nether, the ground put back before each
     node dev/bench/wild.js     # walks over the generated world, --dimension nether, --seed
@@ -144,7 +144,7 @@ a lid than one breath), `water-crossing` (ford, deep pool, out over a bank one b
 A course fails if a block is put down and dug up again. The courses that bridge also count the turns in what was built and, on straight ones, any tick spent
 looking back once past the bridge.
 
-The bench takes `--only flat,gaps`, `--finder new|old`, `--trace` and `--out file.json`. It needs
+The bench takes `--only flat,gaps`, `--trace` and `--out file.json`. It needs
 the test server and sets its difficulty to peaceful while it runs.
 
 ## Known limits
@@ -167,5 +167,5 @@ the test server and sets its difficulty to peaceful while it runs.
   into a column with sneak held); it is not taken down again afterwards.
 - Fences and walls are stepped onto from half a block up, but not jumped across in one move.
 - Searches that dig through rock are much slower (about 13 places per millisecond) than walking ones.
-- Slower than the library by about half a second on three courses (hazards, lava paths, Nether
-  ledge): it keeps further from lava and does not sprint beside a drop in the Nether.
+- Takes about half a second more than it could on three courses (hazards, lava paths, Nether
+  ledge): it keeps well away from lava and does not sprint beside a drop in the Nether.

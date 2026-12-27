@@ -529,28 +529,17 @@ async function stepOff (ctx, pos) {
 
 async function careful (ctx, site, fn) {
   const { movements } = ctx
-  const inSite = (block) => {
-    const [bx, by, bz] = site.base
-    const p = block.position
-    return Math.abs(p.x - bx) <= 3 && Math.abs(p.z - bz) <= 3 && p.y >= by - 2 && p.y <= by + 5 ? 100 : 0
-  }
-  // at a lake one step too far is the end: rather no rim of lava underfoot
-  const rim = (block) => HORIZONTAL.some((n) => ctx.bot.blockAt(block.position.plus(n).offset(0, -1, 0))?.name === 'lava') ? 20 : 0
-  // what these say, as data for our own pathfinder
-  inSite.describe = () => {
+  const inSite = () => {
     const [x, y, z] = site.base
     return { type: 'box', min: [x - 3, y - 2, z - 3], max: [x + 3, y + 5, z + 3], cost: 100 }
   }
-  rim.describe = () => ({ type: 'lavaRim', cost: 20 })
-  movements.exclusionAreasStep.push(rim)
-  movements.exclusionAreasBreak.push(inSite)
-  movements.exclusionAreasPlace.push(inSite)
+  // at a lake one step too far is the end: rather no rim of lava underfoot
+  const rim = () => ({ type: 'lavaRim', cost: 20 })
+  movements.areas.push(rim, inSite)
   try {
     return await fn()
   } finally {
-    movements.exclusionAreasStep.splice(movements.exclusionAreasStep.indexOf(rim), 1)
-    movements.exclusionAreasBreak.splice(movements.exclusionAreasBreak.indexOf(inSite), 1)
-    movements.exclusionAreasPlace.splice(movements.exclusionAreasPlace.indexOf(inSite), 1)
+    movements.areas.splice(movements.areas.indexOf(rim), 2)
   }
 }
 
@@ -2274,13 +2263,12 @@ const FLOOR = 34
 
 async function roamTo (ctx, goal, done, timeout = 3 * 60000) {
   const { movements } = ctx
-  const deep = (block) => block.position.y < FLOOR ? 40 : 0
-  deep.describe = () => ({ type: 'floor', y: FLOOR, cost: 40 }) // the same, for our own pathfinder
-  movements.exclusionAreasStep.push(deep)
+  const deep = () => ({ type: 'floor', y: FLOOR, cost: 40 })
+  movements.areas.push(deep)
   try {
     return await roam(ctx, goal, done, timeout)
   } finally {
-    movements.exclusionAreasStep.splice(movements.exclusionAreasStep.indexOf(deep), 1)
+    movements.areas.splice(movements.areas.indexOf(deep), 1)
   }
 }
 

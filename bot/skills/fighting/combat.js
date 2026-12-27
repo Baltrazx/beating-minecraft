@@ -349,26 +349,13 @@ async function flee (ctx, from, distance = 16) {
   }
   const spots = enemies()
   const start = bot.entity.position.clone()
-  const closest = (node) => Math.min(...spots.map((p) => Math.hypot(node.x + 0.5 - p.x, node.z + 0.5 - p.z)))
-  class Away extends goals.Goal {
-    // our pathfinder searches in a thread of its own and needs the goal described
-    data () { return { type: 'GoalAway', args: [spots.map(({ x, z }) => ({ x, z })), { x: start.x, z: start.z }, distance] } }
-
-    heuristic (node) {
-      return Math.max(0, distance - closest(node)) * 1.5
-    }
-
-    isEnd (node) {
-      return closest(node) >= distance || Math.hypot(node.x - start.x, node.z - start.z) >= distance * 2
-    }
-  }
   const run = Object.assign(Object.create(Object.getPrototypeOf(ctx.movements)), ctx.movements, { canDig: false, allow1by1towers: false, scafoldingBlocks: [] })
   const think = bot.pathfinder.thinkTimeout
   bot.pathfinder.setMovements(run)
   bot.pathfinder.thinkTimeout = 1500
   try {
     release(bot)
-    return await tryGoto(ctx, new Away(), { timeout: 5000, interruptible: false })
+    return await tryGoto(ctx, new goals.GoalAway(spots.map(({ x, z }) => ({ x, z })), { x: start.x, z: start.z }, distance), { timeout: 5000, interruptible: false })
   } finally {
     bot.pathfinder.thinkTimeout = think
     bot.pathfinder.setMovements(ctx.movements)

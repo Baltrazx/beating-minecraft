@@ -107,40 +107,14 @@ function steer (ctx, from, heading, distance) {
   return best
 }
 
-// lethal things left or right of a cell: a deep drop, or lava
-function edge (bot, p) {
-  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    for (let down = 0; down <= 4; down++) {
-      const block = bot.blockAt(p.offset(x, -down, z), false)
-      if (!block || block.name === 'water') break
-      if (block.name === 'lava') return true
-      if (block.boundingBox === 'block') break
-      if (down === 4) return true
-    }
-  }
-  return false
-}
-
 // per session: make the pathfinder and the legs careful around remembered spots
 function attach (ctx) {
   const { bot } = ctx
-  // the pathfinder asks for every cell it considers: do not read the list each time
+  // the pathfinder asks at every search: do not read the list each time
   let spots = []
   let tick = 0
   const warned = new Set()
-  const costly = (block) => {
-    if (!spots.length || !block?.position) return 0
-    const dimension = bot.game.dimension
-    let cost = 0
-    for (const e of spots) {
-      if (!within(e, dimension, block.position)) continue
-      const each = e.kind === 'mob' ? MOB_COST : (e.kind === 'fall' || e.kind === 'lava') && edge(bot, block.position) ? EDGE_COST : STEP_COST
-      cost = Math.max(cost, each * strength(e))
-    }
-    return cost
-  }
-  // the same as data, for our pathfinder whose search runs on another thread
-  costly.describe = () => spots.map((e) => ({
+  ctx.movements.areas.push(() => spots.map((e) => ({
     type: 'cyl',
     x: e.pos[0],
     y: e.pos[1],
@@ -148,8 +122,7 @@ function attach (ctx) {
     r: radius(e),
     cost: (e.kind === 'mob' ? MOB_COST : STEP_COST) * strength(e),
     edge: e.kind === 'fall' || e.kind === 'lava' ? EDGE_COST * strength(e) : 0
-  }))
-  ctx.movements.exclusionAreasStep.push(costly)
+  })))
   const watch = () => {
     if (ctx.aborted) return bot.removeListener('physicsTick', watch)
     if (!bot.entity || !(bot.health > 0)) return

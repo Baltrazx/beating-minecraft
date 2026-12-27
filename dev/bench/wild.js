@@ -1,5 +1,5 @@
 // Walks over the generated world, where no course reaches: hills, woods, caves, water, lava seas.
-//   node dev/bench/wild.js [--finder new|old] [--dimension overworld|nether] [--from 0]
+//   node dev/bench/wild.js [--dimension overworld|nether] [--from 0]
 //     [--count 4] [--seed 1] [--out file.json] [--trace]
 // Each spot is picked by number, so a walk that went wrong can be taken again. Digging changes the
 // world: a second run over the same spot may find the tunnel of the first.
@@ -14,7 +14,6 @@ const arg = (name, fallback) => {
   const i = argv.indexOf(`--${name}`)
   return i >= 0 ? argv[i + 1] : fallback
 }
-const finders = arg('finder') ? [arg('finder')] : ['new', 'old']
 const nether = arg('dimension', 'overworld') === 'nether'
 const dimension = `minecraft:${nether ? 'the_nether' : 'overworld'}`
 const from = Number(arg('from', 0))
@@ -37,12 +36,12 @@ function spot (n) {
   return { x, z, tx: Math.round(x + Math.cos(angle) * distance), tz: Math.round(z + Math.sin(angle) * distance) }
 }
 
-async function prepare (bot, s, start) {
+async function prepare (bot, s) {
   const inside = (command) => `execute in ${dimension} run ${command}`
   await send(`gamemode spectator ${bot.username}`, inside(`tp ${bot.username} ${s.x} 140 ${s.z}`))
   await sleep(6000)
   await bot.waitForChunksToLoad().catch(() => {})
-  // the same place for both finders
+  const start = arg('start') && JSON.parse(arg('start'))
   if (start) await send(inside(`tp ${bot.username} ${start.x} ${start.y} ${start.z}`))
   else await send(inside(`spreadplayers ${s.x} ${s.z} 0 12 ${nether ? 'under 100 ' : ''}false ${bot.username}`))
   await sleep(1500)
@@ -56,12 +55,12 @@ async function prepare (bot, s, start) {
   await bot.waitForChunksToLoad().catch(() => {})
 }
 
-async function walk (bot, finder, n, s, start) {
-  await prepare(bot, s, start)
+async function walk (bot, n, s) {
+  await prepare(bot, s)
   const began = performance.now()
   const at = bot.entity.position.clone()
   const ctx = createContext(bot)
-  const result = { dimension: nether ? 'nether' : 'overworld', spot: n, finder, ok: false, time: 0, start: { x: at.x, y: at.y, z: at.z }, goal: [s.tx, s.tz], damage: 0, deaths: 0, corrections: 0, left: 0, maxLag: 0, resets: {}, note: '' }
+  const result = { dimension: nether ? 'nether' : 'overworld', spot: n, ok: false, time: 0, start: { x: at.x, y: at.y, z: at.z }, goal: [s.tx, s.tz], damage: 0, deaths: 0, corrections: 0, left: 0, maxLag: 0, resets: {}, note: '' }
   let health = bot.health
   // the last ticks before a hurt, with the steps around the one under way
   const recent = []
@@ -130,33 +129,26 @@ async function walk (bot, finder, n, s, start) {
 
 async function main () {
   const results = []
-  const bots = {}
+  let bot = null
   try {
     for (let n = from; n < from + count; n++) {
-      const s = spot(n)
-      let start = arg('start') && JSON.parse(arg('start'))
-      // taking turns at going first: the second one may profit from what the first has dug
-      for (const finder of n % 2 ? [...finders].reverse() : finders) {
-        try {
-          if (!bots[finder] || bots[finder].ended) {
-            bots[finder] = await join(finder)
-            bots[finder].once('end', function () { this.ended = true })
-          }
-          for (const [name, other] of Object.entries(bots)) if (name !== finder) await send(`gamemode spectator ${other.username}`)
-          const result = await walk(bots[finder], finder, n, s, start)
-          start ??= result.start
-          results.push(result)
-          console.log(JSON.stringify(result))
-          fs.writeFileSync(out, JSON.stringify(results, null, 1))
-        } catch (err) {
-          console.log(`spot ${n} ${finder}: ${err.stack}`)
-          bots[finder]?.quit()
-          bots[finder] = null
+      try {
+        if (!bot || bot.ended) {
+          bot = await join()
+          bot.once('end', function () { this.ended = true })
         }
+        const result = await walk(bot, n, spot(n))
+        results.push(result)
+        console.log(JSON.stringify(result))
+        fs.writeFileSync(out, JSON.stringify(results, null, 1))
+      } catch (err) {
+        console.log(`spot ${n}: ${err.stack}`)
+        bot?.quit()
+        bot = null
       }
     }
   } finally {
-    for (const bot of Object.values(bots)) bot?.quit()
+    bot?.quit()
   }
   await sleep(500)
   process.exit(0)

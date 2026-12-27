@@ -1,4 +1,4 @@
-# Field notes: PATHFINDER=new in the Nether (ender pearl trial, 2026-12-25)
+# Field notes: the new pathfinder in the Nether (ender pearl trial, 2026-12-25)
 
 Written by the agent that tests pearl hunting and piglin bartering with Nether1 and Nether2 on the
 test server (172.18.0.1:25610). Newest entries at the bottom.
@@ -6,8 +6,8 @@ test server (172.18.0.1:25610). Newest entries at the bottom.
 ## Edit made in pathfinder/ before the "do not edit" rule
 
 `search.js`, `zoneCost`: added a zone type `{ type: 'floor', y, cost }` (every step below `y`
-costs `cost` more). `bot/goals/nether.js` `roamTo` uses it through an exclusion area with
-`describe()`, so long Nether walks do not tunnel below the lava sea. Please keep it.
+costs `cost` more). `bot/goals/nether.js` `roamTo` uses it through a zone in
+`movements.areas`, so long Nether walks do not tunnel below the lava sea. Please keep it.
 
 ## Stuck (path_reset "stuck")
 

@@ -1,16 +1,12 @@
-// Runs the old and the new pathfinder over identical courses on the test server and compares them.
-//   node dev/bench/run.js [--only flat,gaps] [--finder new|old] [--out file.json] [--trace]
+// Runs the pathfinder over courses on the test server.
+//   node dev/bench/run.js [--only flat,gaps] [--out file.json] [--trace]
 //     [--repeat 3] [--record dir]   (--record: every tick of every run, for analyze.js)
 const fs = require('fs')
 const path = require('path')
 const mineflayer = require('mineflayer')
-const { pathfinder: oldPlugin } = require('mineflayer-pathfinder')
-const ownPath = require('../../pathfinder')
+const pathfinder = require('../../pathfinder')
 const { send } = require('../server-console')
 const { createContext } = require('../../bot').context
-const { keepSwimming } = require('../../bot/old-pathfinder/swimming')
-const { guardEdges } = require('../../bot/old-pathfinder/edge-guard')
-const { sprintJump } = require('../../bot/old-pathfinder/sprint-jump')
 const { goto } = require('../../bot/skills/moving/move')
 const { courses } = require('./courses')
 
@@ -20,7 +16,6 @@ const arg = (name, fallback) => {
   return i >= 0 ? argv[i + 1] : fallback
 }
 const only = arg('only')?.split(',')
-const finders = arg('finder') ? [arg('finder')] : ['old', 'new']
 const out = arg('out', path.join(__dirname, 'results.json'))
 const trace = argv.includes('--trace')
 const repeat = Number(arg('repeat', 1))
@@ -51,18 +46,10 @@ async function sync (bot) {
   await seen
 }
 
-function join (finder, name = finder === 'old' ? 'PathOld' : 'PathNew') {
+function join (name = 'Path') {
   return new Promise((resolve, reject) => {
     const bot = mineflayer.createBot({ host: HOST, port: PORT, username: name, version: '26.1', auth: 'offline' })
-    if (finder === 'old') {
-      bot.loadPlugin(oldPlugin)
-      // as session.js sets the library up
-      bot.once('inject_allowed', () => process.nextTick(() => {
-        keepSwimming(bot)
-        sprintJump(bot)
-        guardEdges(bot)
-      }))
-    } else bot.loadPlugin(ownPath.plugin)
+    bot.loadPlugin(pathfinder.plugin)
     require('../../bot/skills/moving/boat').trackVehicle(bot)
     bot.on('error', (err) => console.log(`${bot.username}: ${err.message}`))
     bot.on('kicked', (reason) => console.log(`${bot.username} kicked: ${JSON.stringify(reason)}`))
@@ -117,11 +104,11 @@ function around (bot) {
   return found.join(' ')
 }
 
-async function run (bot, finder, c, attempt) {
+async function run (bot, c, attempt) {
   await prepare(bot, c)
   const ctx = createContext(bot)
   const goal = c.goal(ctx.goals)
-  const result = { course: c.name, finder, run: attempt, ok: false, time: 0, damage: 0, stuck: 0, tps: 0, minTps: 20, corrections: 0, stalls: 0, lag: 0, lavaGap: 9, overLava: 0, note: '' }
+  const result = { course: c.name, run: attempt, ok: false, time: 0, damage: 0, stuck: 0, tps: 0, minTps: 20, corrections: 0, stalls: 0, lag: 0, lavaGap: 9, overLava: 0, note: '' }
   let ticks = 0
   let health = bot.health
   let deaths = 0
@@ -274,7 +261,7 @@ async function run (bot, finder, c, attempt) {
   // server's, and others are testing on it too.
   const hostiles = ['zombie', 'skeleton', 'spider', 'creeper', 'enderman', 'witch', 'slime', 'phantom', 'drowned', 'husk', 'stray', 'zombie_villager', 'ghast', 'magma_cube', 'zombified_piglin', 'piglin', 'hoglin', 'blaze']
   const clearing = setInterval(() => send(...hostiles.map((name) => `execute at ${bot.username} run kill @e[type=${name},distance=..48]`)), 2000)
-  const planBefore = bot.pathfinder.metrics && { ...bot.pathfinder.metrics }
+  const planBefore = { ...bot.pathfinder.metrics }
   try {
     if (c.follow) await follow(bot, ctx, c)
     else {
@@ -353,7 +340,7 @@ async function run (bot, finder, c, attempt) {
   clearInterval(clearing)
   if (record) {
     fs.mkdirSync(record, { recursive: true })
-    fs.writeFileSync(path.join(record, `${c.name}-${finder}-${result.run}.json`), JSON.stringify(log))
+    fs.writeFileSync(path.join(record, `${c.name}-${result.run}.json`), JSON.stringify(log))
   }
   bot.removeListener('physicsTick', tick)
   bot.removeListener('health', hurt)
@@ -368,13 +355,11 @@ async function run (bot, finder, c, attempt) {
   result.minTps = full.length ? Math.min(...full) : result.tps
   if (deaths) result.note = `died; ${result.note}`
   if (bot.vehicle || bot.entity.vehicle) result.note = `still thinks it is riding; ${result.note}`
-  if (bot.pathfinder.executor) {
-    const s = bot.pathfinder.executor.stats
-    const m = bot.pathfinder.metrics
-    result.own = { ...s, plans: m.plans - planBefore.plans, planMs: Math.round(m.planMs - planBefore.planMs), maxPlanMs: Math.round(m.maxPlanMs) }
-    Object.assign(s, { stuck: 0, replans: 0, corrections: 0, jumps: 0, thinks: 0, thinkMs: 0 })
-    m.maxPlanMs = 0
-  }
+  const s = bot.pathfinder.executor.stats
+  const m = bot.pathfinder.metrics
+  result.own = { ...s, plans: m.plans - planBefore.plans, planMs: Math.round(m.planMs - planBefore.planMs), maxPlanMs: Math.round(m.maxPlanMs) }
+  Object.assign(s, { stuck: 0, replans: 0, corrections: 0, jumps: 0, thinks: 0, thinkMs: 0 })
+  m.maxPlanMs = 0
   return result
 }
 
@@ -418,53 +403,51 @@ async function follow (bot, ctx, c) {
 
 // the median time of all runs of a course, and the worst of everything else
 function summary (results) {
-  const rows = ['| Course | Old s (runs) | New s (runs) | Old ok/damage/stuck | New ok/damage/stuck | Stalls old / new | New min ticks/s |', '|---|---|---|---|---|---|---|']
+  const rows = ['| Course | Time s (runs) | ok, damage, stuck | Stalls | Min ticks/s |', '|---|---|---|---|---|']
   const median = (values) => [...values].sort((a, b) => a - b)[values.length >> 1]
-  for (const name of [...new Set(results.map((r) => r.course))]) {
-    const [old, own] = ['old', 'new'].map((finder) => results.filter((r) => r.course === name && r.finder === finder))
-    const time = (runs) => runs.length ? `${median(runs.map((r) => r.time)).toFixed(1)} (${runs.map((r) => r.ok ? r.time.toFixed(1) : 'fail').join(', ')})` : ''
-    const rest = (runs) => runs.length ? `${runs.filter((r) => r.ok).length}/${runs.length}, ${Math.max(...runs.map((r) => r.damage)).toFixed(1)}, ${runs.reduce((n, r) => n + r.stuck, 0)}` : ''
-    rows.push(`| ${name} | ${time(old)} | ${time(own)} | ${rest(old)} | ${rest(own)} | ${[old, own].map((runs) => runs.length ? runs.reduce((n, r) => n + r.stalls, 0) : '').join(' / ')} | ${own.length ? Math.min(...own.map((r) => r.minTps)) : ''} |`)
+  for (const name of new Set(results.map((r) => r.course))) {
+    const runs = results.filter((r) => r.course === name)
+    const sum = (key) => runs.reduce((n, r) => n + r[key], 0)
+    const times = `${median(runs.map((r) => r.time)).toFixed(1)} (${runs.map((r) => r.ok ? r.time.toFixed(1) : 'fail').join(', ')})`
+    rows.push(`| ${name} | ${times} | ${runs.filter((r) => r.ok).length}/${runs.length}, ${Math.max(...runs.map((r) => r.damage)).toFixed(1)}, ${sum('stuck')} | ${sum('stalls')} | ${Math.min(...runs.map((r) => r.minTps))} |`)
   }
   return rows.join('\n')
 }
 
 function table (results) {
-  const rows = ['| Course | Finder | Success | Time s | Damage | Stuck | ticks/s avg (min 1s) | Max loop lag ms | Corrections | Stalls | Lava gap (ticks over) | Note |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
+  const rows = ['| Course | Success | Time s | Damage | Stuck | ticks/s avg (min 1s) | Max loop lag ms | Corrections | Stalls | Lava gap (ticks over) | Note |', '|---|---|---|---|---|---|---|---|---|---|---|']
   for (const r of results) {
-    rows.push(`| ${r.course} | ${r.finder} | ${r.ok ? 'yes' : 'NO'} | ${r.time.toFixed(1)} | ${r.damage.toFixed(1)} | ${r.stuck} | ${r.tps.toFixed(1)} (${r.minTps}) | ${Math.round(r.lag)} | ${r.corrections} | ${r.stalls} | ${r.lavaGap < 9 ? `${r.lavaGap} (${r.overLava})` : ''} | ${r.note.replace(/\|/g, '/').slice(0, 140)} |`)
+    rows.push(`| ${r.course} | ${r.ok ? 'yes' : 'NO'} | ${r.time.toFixed(1)} | ${r.damage.toFixed(1)} | ${r.stuck} | ${r.tps.toFixed(1)} (${r.minTps}) | ${Math.round(r.lag)} | ${r.corrections} | ${r.stalls} | ${r.lavaGap < 9 ? `${r.lavaGap} (${r.overLava})` : ''} | ${r.note.replace(/\|/g, '/').slice(0, 140)} |`)
   }
   return rows.join('\n')
 }
 
 async function main () {
   const results = []
-  const bots = {}
+  let bot = null
   try {
     for (const c of courses) {
       if (only && !only.includes(c.name)) continue
-      for (let attempt = 0; attempt < repeat; attempt++) for (const finder of finders) {
+      for (let attempt = 0; attempt < repeat; attempt++) {
         try {
-          if (!bots[finder] || bots[finder].ended) {
-            bots[finder] = await join(finder)
-            bots[finder].vec = (x, y, z) => new (require('vec3').Vec3)(x + 0.5, y, z + 0.5)
-            bots[finder].once('end', function () { this.ended = true })
+          if (!bot || bot.ended) {
+            bot = await join()
+            bot.vec = (x, y, z) => new (require('vec3').Vec3)(x + 0.5, y, z + 0.5)
+            bot.once('end', function () { this.ended = true })
           }
-          // one bot on the server at a time: the courses are not shared
-          for (const [name, other] of Object.entries(bots)) if (name !== finder) await send(`gamemode spectator ${other.username}`)
-          const result = await run(bots[finder], finder, c, attempt)
+          const result = await run(bot, c, attempt)
           results.push(result)
           console.log(JSON.stringify(result))
           fs.writeFileSync(out, JSON.stringify(results, null, 1))
         } catch (err) {
-          console.log(`${c.name} ${finder}: ${err.stack}`)
-          bots[finder]?.quit()
-          bots[finder] = null
+          console.log(`${c.name}: ${err.stack}`)
+          bot?.quit()
+          bot = null
         }
       }
     }
   } finally {
-    for (const bot of Object.values(bots)) bot?.quit()
+    bot?.quit()
   }
   console.log(`\n${table(results)}`)
   console.log(`\n${summary(results)}`)
@@ -473,4 +456,4 @@ async function main () {
 }
 
 if (require.main === module) main()
-module.exports = { join, prepare, sleep, around }
+module.exports = { join, sleep, around }

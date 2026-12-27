@@ -1,15 +1,15 @@
 #!/bin/bash
-# The server "mc-test" in the panel, for trying mods: 172.18.0.1:25630, only reachable from this
+# The server "mc-mods" in the panel, for trying mods: 172.18.0.1:25630, only reachable from this
 # machine. Nothing on it is kept, it may be reset at any time.
-#   dev/mc-test.sh start | stop | reset | log [lines] | add <jar>...
+#   dev/mc-mods.sh start | stop | reset | log [lines] | add <jar>...
 # reset stops it, deletes the world and starts it again. Mods and settings stay.
 # add puts mods on it, they are there from the next start on.
 # The server's own folder is readable only for root, so every start copies what mods/ needs
-# (mod-data.json and mods/) to data/mc-test: that is the folder to give to the bot.
+# (mod-data.json and mods/) to data/mc-mods: that is the folder to give to the bot.
 set -euo pipefail
 uuid=258e2493-1488-4cb3-8d29-9a0d8b9c46b4
 files=/var/lib/pelican/volumes/$uuid
-copy=$(dirname "$(readlink -f "$0")")/../data/mc-test
+copy=$(dirname "$(readlink -f "$0")")/../data/mc-mods
 
 running() { [ -n "$(docker ps -q --filter "name=^$uuid$")" ]; }
 
@@ -48,7 +48,7 @@ start() {
     sudo -n grep -q 'Done (' "$files/logs/latest.log" 2>/dev/null && { copy_out; echo "ready on 172.18.0.1:25630"; return; }
     sleep 1
   done
-  echo "not ready after 90 s, see: dev/mc-test.sh log" >&2; return 1
+  echo "not ready after 90 s, see: dev/mc-mods.sh log" >&2; return 1
 }
 
 stop() {
@@ -64,5 +64,5 @@ case "${1:-}" in
   reset) stop; sudo -n rm -rf "$files/world"; start ;;
   log) sudo -n tail -n "${2:-60}" "$files/logs/latest.log" ;;
   add) shift; sudo -n install -o pelican -g pelican -m 644 "$@" "$files/mods/" ;;
-  *) echo "usage: dev/mc-test.sh start|stop|reset|log [lines]|add <jar>..." >&2; exit 2 ;;
+  *) echo "usage: dev/mc-mods.sh start|stop|reset|log [lines]|add <jar>..." >&2; exit 2 ;;
 esac
