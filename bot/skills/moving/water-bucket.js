@@ -3,6 +3,8 @@
 // Never in the Nether, water evaporates there. In the End only while the dragon fight asks for it
 // (ctx.mlgInEnd): thrown off by the dragon is such a fall.
 const { Vec3 } = require('vec3')
+const { goto } = require('./move')
+const { center } = require('./footing')
 
 const DEEP = 4 // drops up to this are not worth the water
 const MAX_DOWN = 80 // deliberate drops
@@ -328,8 +330,6 @@ function createMlg (ctx) {
   async function down ({ radius = 5, minDrop = DEEP } = {}) {
     if (!allowed() || busy || bot.entity.isInWater) return false
     if (!await until(() => bot.entity.onGround, 2000)) return false
-    const { goto } = require('./move')
-    const { center } = require('../building/shelter')
     const here = bot.entity.position
     const list = edges(radius)
       .filter((e) => e.drop > minDrop && (e.water || bucket()))

@@ -3,8 +3,9 @@
 // hurts as much as their fire.
 const { Vec3 } = require('vec3')
 const { tryGoto } = require('../../skills/moving/move')
-const { center } = require('../../skills/building/shelter')
-const { weapon, visible, atThroat } = require('../../skills/fighting/combat')
+const { center } = require('../../skills/moving/footing')
+const { visible, atThroat } = require('../../skills/fighting/combat')
+const { weapon } = require('../../skills/crafting/inventory')
 const { FOODS } = require('../../skills/surviving/reflexes')
 const { UP, solid, filler, plug } = require('./cells')
 const { shield, duel } = require('./duel')

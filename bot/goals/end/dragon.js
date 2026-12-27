@@ -7,8 +7,7 @@
 // just past the head, so the bot strikes from beside the neck, at the far end of its reach.
 const { Vec3 } = require('vec3')
 const { goto, tryGoto } = require('../../skills/moving/move')
-const { equip, goodBow } = require('../../skills/crafting/inventory')
-const { weapon } = require('../../skills/fighting/combat')
+const { equip, goodBow, weapon } = require('../../skills/crafting/inventory')
 const { FOODS } = require('../../skills/surviving/reflexes')
 const { breach, smoked, caged, openSide } = require('./cage')
 

@@ -1,5 +1,5 @@
 const { FILLER } = require('../../skills/crafting/inventory')
-const { center } = require('../../skills/building/shelter')
+const { center } = require('../../skills/moving/footing')
 const { HORIZONTAL, solid, plug } = require('./cells')
 const { angry, strike } = require('./duel')
 

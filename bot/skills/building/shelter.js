@@ -2,6 +2,7 @@
 const { Vec3 } = require('vec3')
 const { equip } = require('../crafting/inventory')
 const { equipFor } = require('../gathering/dig')
+const { center } = require('../moving/footing')
 
 const LID = ['dirt', 'cobblestone', 'cobbled_deepslate', 'netherrack', 'granite', 'diorite', 'andesite', 'tuff', 'stone']
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map((v) => new Vec3(...v))
@@ -26,23 +27,6 @@ function canDigIn (ctx) {
   }
   if (!solid(bot.blockAt(feet.offset(0, -4, 0)))) return false
   return drops > 0 || LID.some((n) => ctx.count(n))
-}
-
-// walk to the middle of the block, or the bot stays hanging on the rim
-async function center (ctx) {
-  const { bot } = ctx
-  const mid = bot.entity.position.floored().offset(0.5, 0, 0.5)
-  for (let i = 0; i < 20; i++) {
-    const off = Math.hypot(mid.x - bot.entity.position.x, mid.z - bot.entity.position.z)
-    if (off < 0.18) break
-    await bot.lookAt(mid.offset(0, 1.62, 0), true)
-    bot.setControlState('sneak', true)
-    bot.setControlState('forward', true)
-    await ctx.sleep(50)
-    bot.setControlState('forward', false)
-    await ctx.sleep(50)
-  }
-  bot.clearControlStates()
 }
 
 async function digIn (ctx) {
@@ -73,4 +57,4 @@ async function digIn (ctx) {
   return solid(bot.blockAt(lid))
 }
 
-module.exports = { digIn, canDigIn, center }
+module.exports = { digIn, canDigIn }

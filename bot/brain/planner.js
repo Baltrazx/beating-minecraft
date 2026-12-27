@@ -10,7 +10,8 @@ const { pickup, collect } = require('../skills/gathering/dig')
 const { FOODS } = require('../skills/surviving/reflexes')
 const { keepWater } = require('../goals/overworld')
 const { LOGS, isLog } = require('../skills/crafting/craft')
-const { HOSTILE, weapon, armorPieces } = require('../skills/fighting/combat')
+const { HOSTILE } = require('../skills/fighting/combat')
+const { weapon, armorPieces } = require('../skills/crafting/inventory')
 
 // Dropped items disappear after five minutes, so go and fetch them first.
 async function recover (ctx) {

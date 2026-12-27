@@ -8,7 +8,8 @@ const { Vec3 } = require('vec3')
 const { goto, tryGoto, skyHeight, explore } = require('../moving/move')
 const { dig, pickup, collect } = require('../gathering/dig')
 const { craft, ensurePlanks, packUpTable, isPlank, LOGS } = require('../crafting/craft')
-const { attack, weapon, threats } = require('../fighting/combat')
+const { attack, threats } = require('../fighting/combat')
+const { weapon } = require('../crafting/inventory')
 
 const BED = /_bed$/
 const COLORS = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']

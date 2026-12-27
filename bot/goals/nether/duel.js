@@ -1,5 +1,6 @@
 // Sword and shield against whoever is within reach.
-const { weapon, atThroat } = require('../../skills/fighting/combat')
+const { atThroat } = require('../../skills/fighting/combat')
+const { weapon } = require('../../skills/crafting/inventory')
 
 // Sending it again while the shield is already up changes nothing. bot.shieldUp is what combat.js
 // goes by: left out of step, it takes the shield for down and leaves it up.

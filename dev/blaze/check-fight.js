@@ -9,10 +9,13 @@ module.exports = async function (R, req, test) {
   // walking is instant: stand-ins for the two helpers that need a real world, before the files of
   // goals/nether take hold of them
   const move = require(path.join(R, 'bot/skills/moving/move.js'))
-  const shelter = require(path.join(R, 'bot/skills/building/shelter.js'))
   const arrive = async (ctx, goal) => { ctx.bot.entity.position = new Vec3(goal.x + 0.5, goal.y, goal.z + 0.5); ctx.bot.walks++; return true }
   move.tryGoto = arrive
-  shelter.center = async () => {}
+  // center() was in shelter.js before, where a frozen version still has it
+  for (const file of ['moving/footing.js', 'building/shelter.js']) {
+    const from = require(path.join(R, 'bot/skills', file))
+    if (from.center) from.center = async () => {}
+  }
   require(path.join(R, 'bot/skills/building/build.js')).placeAt = async (ctx, name, pos) => ctx.placed.add(`${pos}`)
   for (const file of Object.keys(require.cache)) if (file.startsWith(path.join(R, 'bot/goals/nether'))) delete require.cache[file]
   const { blazeFight: fight } = require(path.join(R, 'bot/goals/nether'))

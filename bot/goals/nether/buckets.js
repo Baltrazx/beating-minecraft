@@ -1,7 +1,7 @@
 // Lava and water by the bucket.
 const { goto } = require('../../skills/moving/move')
 const { equip } = require('../../skills/crafting/inventory')
-const { center } = require('../../skills/building/shelter')
+const { center } = require('../../skills/moving/footing')
 const { rethrowAbort } = require('../overworld')
 const { sees, lavaSources, scoopSpots } = require('./cast-site')
 const { inch } = require('./at-site')

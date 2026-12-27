@@ -1,5 +1,4 @@
-const { armorPieces } = require('../skills/fighting/combat')
-const { goodBow } = require('../skills/crafting/inventory')
+const { goodBow, armorPieces } = require('../skills/crafting/inventory')
 const o = require('./overworld')
 const n = require('./nether')
 const e = require('./end')

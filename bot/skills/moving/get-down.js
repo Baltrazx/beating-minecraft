@@ -2,7 +2,7 @@
 // every trip ends where it began. Then get down by hand, along vines and in short drops.
 const { dig, pickup } = require('../gathering/dig')
 const { explore } = require('./move')
-const { center } = require('../building/shelter')
+const { center } = require('./footing')
 
 const solid = (b) => b?.boundingBox === 'block'
 const harmful = (b) => !b || /lava|fire|magma|cactus|powder_snow|sweet_berry/.test(b.name)
