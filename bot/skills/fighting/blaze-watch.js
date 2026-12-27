@@ -71,7 +71,7 @@ function watchFight (ctx, { postCell, spawner }) {
   const seen = (e) => {
     if (!ours(bot, e)) return
     const rod = rods.get(e.id)
-    const count = e.getDroppedItem().count || 1
+    const count = e.getDroppedItem()?.count || 1
     if (!rod) {
       tally.dropped += count
       say(`Rod dropped at ${at(e.position)}`)

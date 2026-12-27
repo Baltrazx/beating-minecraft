@@ -3,6 +3,7 @@ const { Abort, Stall } = require('./abort')
 const log = require('./records/log')
 const memory = require('./records/memory')
 const { fixDigSpeeds } = require('./fixes/dig-speeds')
+const { patientDrops } = require('./fixes/dropped-items')
 const { patientPlacing } = require('./fixes/placing')
 const { createMlg } = require('./skills/moving/water-bucket')
 const drops = require('./skills/moving/water-drops')
@@ -16,6 +17,7 @@ function createContext (bot) {
   require('../web-viewer').attach(bot) // shows up on the test arena page
   const mcData = require('minecraft-data')(bot.version)
   fixDigSpeeds(bot.registry)
+  patientDrops(bot)
   fastFind(bot) // mineflayer's findBlocks holds the loop up for seconds
   const ctx = {
     bot,

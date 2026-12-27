@@ -71,8 +71,9 @@ async function craftRaw (ctx, name, table) {
   await tidy(ctx)
   const recipe = bot.recipesFor(id, null, 1, table)[0] || mixedPlanks(ctx, id, table)
   if (!recipe) throw new Error(`Missing ingredients for ${name}`)
-  // a result with nowhere to go is lost, ingredients and all
-  if (!await makeRoom(ctx, 1) && !bot.inventory.items().some((i) => i.type === id && i.count + recipe.result.count <= i.stackSize)) {
+  // A result with nowhere to go is lost, ingredients and all. Three slots, as whatever lies about
+  // here is picked up in the meantime; one has to do if there is no more to throw away.
+  if (!await makeRoom(ctx, 3) && !bot.inventory.emptySlotCount() && !bot.inventory.items().some((i) => i.type === id && i.count + recipe.result.count <= i.stackSize)) {
     throw new Error(`No free slot for ${name}`)
   }
   // every slot, so that armour put on straight away still counts
@@ -89,8 +90,12 @@ async function craftRaw (ctx, name, table) {
   if (!table) await tidy(ctx)
   for (let wait = 0; wait < 8 && owned() <= before; wait++) await ctx.sleep(250)
   if (owned() <= before) {
-    // the server did not take it: an error, or the loops around this would craft for ever
+    // thrown at the bot's feet after all?
     if (bot.currentWindow) bot.closeWindow(bot.currentWindow)
+    await pickup(ctx, 5)
+  }
+  if (owned() <= before) {
+    // the server did not take it: an error, or the loops around this would craft for ever
     throw new Error(`Crafting ${name} gave nothing`)
   }
   stats.add('crafted', name, recipe.result.count)

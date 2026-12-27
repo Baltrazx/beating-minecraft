@@ -1,8 +1,23 @@
 const { Vec3 } = require('vec3')
+const { FOODS } = require('../surviving/food')
 const PRIORITY = ['netherite', 'diamond', 'iron', 'stone', 'golden', 'wooden']
 const ARMOR = { helmet: 'head', chestplate: 'torso', leggings: 'legs', boots: 'feet' }
 const ARMOR_RANK = ['netherite', 'diamond', 'iron', 'chainmail', 'golden', 'leather', 'turtle']
 const JUNK = /^(diorite|andesite|granite|tuff|calcite|smooth_basalt|dripstone_block|pointed_dripstone|leaf_litter|rotten_flesh|wheat_seeds|.*_sapling|poisonous_potato|spider_eye|lapis_lazuli|raw_copper|copper_ingot|bone|egg|clay_ball|soul_sand|moss_block|moss_carpet|azalea|flowering_azalea|kelp|seagrass|wooden_(pickaxe|sword|axe|shovel)|leather|redstone|feather|magma_block|nether_bricks?|nether_brick_fence|(warped|crimson)_(nylium|roots|fungus|wart_block)|nether_wart_block|nether_sprouts|(weeping|twisting)_vines)$/
+
+// Everything the bot has a use for. What is not on it goes when slots get scarce: listing the
+// rubbish instead always missed some (stairs, bars, three kinds of stone bricks filled the bag, and
+// the diamond pickaxe it had just made fell on the floor).
+const KEEP = new RegExp(`^(${[
+  '.*_(pickaxe|axe|shovel|sword|helmet|chestplate|leggings|boots)', 'shield', 'bow', 'arrow', '(.+_)?bucket',
+  'blaze_(rod|powder)', 'ender_(pearl|eye)', 'diamond', 'emerald', 'raw_(iron|gold)', '(iron|gold|netherite)_ingot',
+  '(deepslate_)?(iron|gold|diamond|coal)_ore', 'coal', 'charcoal', 'stick', 'string', 'feather', 'flint', 'flint_and_steel', 'gravel',
+  'obsidian', 'crafting_table', 'fletching_table', 'furnace', 'torch', 'scaffolding', 'ladder', 'wheat',
+  '.*_(bed|wool|log|stem|wood|hyphae|planks|boat)', '(enchanted_)?golden_apple', 'chicken', 'rabbit', 'cod', 'salmon', 'potato',
+  ...FOODS, 'cobblestone', 'cobbled_deepslate', 'netherrack', 'dirt', 'blackstone', 'basalt', 'soul_soil', 'end_stone'
+].join('|')})$`)
+// things from mods are left alone, nobody knows what they are for
+const junk = (name) => JUNK.test(name) || (!KEEP.test(name) && !name.includes(':'))
 
 function best (ctx, kind) {
   const items = ctx.bot.inventory.items().filter((i) => i.name.endsWith(`_${kind}`))
@@ -60,7 +75,7 @@ async function tossJunk (ctx) {
   }
   for (const item of bot.inventory.items()) {
     if (onlyPickaxe && item.name.endsWith('_pickaxe')) continue
-    if (!JUNK.test(item.name) && !spare(item.name)) continue
+    if (!junk(item.name) && !spare(item.name)) continue
     await away(item.name)
     await bot.tossStack(item)
   }
@@ -102,9 +117,9 @@ function unwanted (ctx, entity) {
   const item = entity.getDroppedItem?.()
   if (!item) return false
   // once thrown away it is not fetched back, however much room that made
-  if (ctx.tossed?.has(item.name) && JUNK.test(item.name)) return true
+  if (ctx.tossed?.has(item.name) && junk(item.name)) return true
   if (ctx.bot.inventory.emptySlotCount() > 8) return false
-  return JUNK.test(item.name) || (FILLER.includes(item.name) && ctx.count(FILLER) >= 128)
+  return junk(item.name) || (FILLER.includes(item.name) && ctx.count(FILLER) >= 128)
 }
 
 // The least worn bow that will last through the fight (one has 384 shots in it; skeletons and
@@ -152,4 +167,4 @@ function weapon (ctx) {
 
 const armorPieces = (ctx) => [5, 6, 7, 8].filter((s) => ctx.bot.inventory.slots[s]).length
 
-module.exports = { FILLER, goodBow, makeRoom, faceAway, unwanted, best, equip, equipArmor, tossJunk, weapon, armorPieces }
+module.exports = { FILLER, goodBow, makeRoom, faceAway, junk, unwanted, best, equip, equipArmor, tossJunk, weapon, armorPieces }

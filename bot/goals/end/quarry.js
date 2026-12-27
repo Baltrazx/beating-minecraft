@@ -3,6 +3,7 @@
 // there tunnels two high: endermen are almost three, and none can teleport in.
 const { Vec3 } = require('vec3')
 const { dig } = require('../../skills/gathering/dig')
+const { tossJunk } = require('../../skills/crafting/inventory')
 const { placeAt } = require('../../skills/building/build')
 const { center } = require('../../skills/moving/footing')
 const { tryGoto } = require('../../skills/moving/move')
@@ -35,6 +36,7 @@ async function quarry (ctx, danger, count, seconds = 180) {
   // Down and shut. Once begun nothing stops it: two seconds of digging end every fight up there.
   const burrow = async () => {
     while (Date.now() < deadline && (danger.active || bot.entity.isInWater)) await ctx.sleep(100)
+    await tossJunk(ctx) // a full bag takes no end stone
     await landed()
     await center(ctx)
     const top = feet()
