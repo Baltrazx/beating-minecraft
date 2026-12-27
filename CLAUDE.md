@@ -88,6 +88,6 @@ server says it is ready.
 - When something is replaced, the old code goes. The one exception is the old pathfinder
   (`PATHFINDER=old`, `bot/old-pathfinder/`): it stays until the owner of the project says otherwise.
 - Never commit `data/`, `.env`, `dist/`, `.cache/`, jars or files of the game.
-- Paths in `deploy/*.service` are installed copies in `/etc/systemd/system`: change both.
+- The units in `deploy/` are installed as copies in `/etc/systemd/system`: change both.
 - When you move or rename a file, search for its old name as text too: documents, comments, units
   and paths put together with `path.join`.
