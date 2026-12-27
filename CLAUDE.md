@@ -21,7 +21,7 @@ mods/                connection/, making/, adapters/ (single mods), companion/ (
                      client-scraping/ and refine/ (looks and windows), refined/ (their results)
 web-viewer/          publish.js (in the bot's process), server/, client/ (browser), build/, public/
 shared/              used by several parts: config.js, client-jar.js
-dev/                 tools started by hand: bench/, blaze/, run-goal.js, server-console.js, modded-server.sh
+dev/                 tools started by hand: bench/, blaze/, run-goal.js, server-console.js, mc-test.sh
 docs/                plans and notes. The README of a part stays with the part
 deploy/              systemd units and nginx sites
 data/                everything written at run time, never committed
@@ -72,13 +72,14 @@ node dev/bench/run.js --only flat     pathfinder courses on the test server
 node dev/bench/replay.js              recorded trouble of the pathfinder again, offline
 node dev/blaze/run.js check           the blaze fight offline; "run" fights on the test server
 node dev/server-console.js "..."      console of the test server
-dev/modded-server.sh start|stop       small modded server, then dev/waystones.js, dev/mod-recipes.js
+dev/mc-test.sh start|stop|reset       modded server, then dev/waystones.js, dev/mod-recipes.js
 ```
 
 The tools that need a server use its operator rights and change its world: never point them at the
 server of the live run. Set `DATA_DIR` for a bot of your own, or it writes into the live bot's memory.
-After `dev/modded-server.sh start` wait some seconds: `mod-data.json` is written a moment after the
-server says it is ready.
+The server `mc-test` is for mods and anything thrown away afterwards: nothing on it is kept. Bots get
+its mods from `data/mc-test`, written anew at every start because the block numbers change. Stop it
+when done: together with the other two servers it does not fit into the memory.
 
 ## Rules
 

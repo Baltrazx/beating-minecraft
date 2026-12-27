@@ -1,7 +1,7 @@
 // Tries one recipe of every type that mods added, with a bot that is an operator on the server of
-// dev/modded-server.sh:   MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]
+// dev/mc-test.sh:   MODS=<folder> node dev/mod-recipes.js [part/of] [power source block]
 // TYPES=<pattern> and RECIPES=<pattern> try only some. Puts the device down, gives the bot what the recipe says and lets bot.mods.make do the rest.
-process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'modded-server')
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-test')
 const { Vec3 } = require('vec3')
 const mods = require('../mods')
 const { data } = mods.install('26.1', { folder: require('../shared/config').mods })
@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const { recipes, types } = data.making
 const work = Object.entries(types).filter(([type]) => !type.startsWith('minecraft:') && new RegExp(process.env.TYPES || '').test(type)).filter((_, i) => i % of === part - 1)
 
-const bot = require('mineflayer').createBot({ host: '127.0.0.1', port: Number(process.env.MC_PORT || 25620), username: name, version: '26.1', auth: 'offline' })
+const bot = require('mineflayer').createBot({ host: process.env.MC_HOST || '172.18.0.1', port: Number(process.env.MC_PORT || 25630), username: name, version: '26.1', auth: 'offline' })
 mods.attach(bot)
 bot.on('error', (err) => console.log(`error ${err.message}`))
 bot.on('kicked', (why) => { console.log('kicked', JSON.stringify(why).slice(0, 300)); process.exit(1) })

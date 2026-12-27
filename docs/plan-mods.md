@@ -203,23 +203,23 @@ Things outside the window (the world, other players) are not compared.
 | NeoForge | new entry class and handshake, the rest stays |
 | Big modpack | blocked here: RAM, and the viewer and pathfinder hold at most 65,535 block states |
 
-RAM is the real limit on this host: 16 GB, no swap. The trial server gets 1.4 GB. Run it only while the other
-Minecraft servers are off or small.
+RAM is the real limit on this host: 16 GB, no swap. The trial server may take 5 GB, about 0.8 GB
+with the first mods. Never run it together with both other Minecraft servers.
 
 ## 9. Use it
 
 ```
-mods/companion/build.sh data/modded-server     build the companion into its mods/
-dev/modded-server.sh start|stop|log      trial server, 127.0.0.1:25620, folder data/modded-server
+mods/companion/build.sh data/mc-test           build the companion, then dev/mc-test.sh add data/mc-test/mods/beater-companion.jar
+dev/mc-test.sh start|stop|reset|log      trial server, 172.18.0.1:25630, its mods are copied to data/mc-test
 node mods/test/made-up-mod.js          no server needed
-node mods/client-scraping data/modded-server         how blocks, mobs and items look, by hand
-MODS=data/modded-server node mods/refine --list      what Claude would be asked about windows
+node mods/client-scraping data/mc-test         how blocks, mobs and items look, by hand
+MODS=data/mc-test node mods/refine --list      what Claude would be asked about windows
 node mods/test/client-scraping.js  its automatic start, with a made up docker
 node mods/test/refine.js           no server and no Claude needed
 node dev/waystones.js             needs the trial server
-MODS=data/modded-server node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
+MODS=data/mc-test node dev/mod-recipes.js      one recipe of every type of the mods, needs the trial server
 node web-viewer/test/pictures.js   the build in the background, no server needed
-MODS=data/modded-server node web-viewer/build/index.js     viewer assets by hand
+MODS=data/mc-test node web-viewer/build/index.js     viewer assets by hand
 ```
 
 After a new mod: restart the server (writes the data) and the bot. The viewer builds the pictures by itself.

@@ -1,6 +1,6 @@
-// Waystones from start to end on the server of dev/modded-server.sh, with a bot that is an operator there:
-//   dev/modded-server.sh start && node dev/waystones.js
-process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'modded-server')
+// Waystones from start to end on the server of dev/mc-test.sh, with a bot that is an operator there:
+//   dev/mc-test.sh start && node dev/waystones.js
+process.env.MODS ||= require('path').join(__dirname, '..', 'data', 'mc-test')
 process.env.DATA_DIR ||= require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'modbot-'))
 const assert = require('assert')
 const { Vec3 } = require('vec3')
@@ -10,7 +10,7 @@ const { attach, openWindow } = mods
 const { goals } = require('../pathfinder')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const bot = require('mineflayer').createBot({ host: '127.0.0.1', port: Number(process.env.MOD_PORT || 25620), username: 'Beater', version: '26.1', auth: 'offline' })
+const bot = require('mineflayer').createBot({ host: process.env.MC_HOST || '172.18.0.1', port: Number(process.env.MC_PORT || 25630), username: 'Beater', version: '26.1', auth: 'offline' })
 attach(bot)
 const errors = []
 bot.on('error', (err) => errors.push(err.message))
